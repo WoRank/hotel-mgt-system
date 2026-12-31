@@ -61,3 +61,17 @@ class BalanceRead(BaseModel):
     store_id: uuid.UUID
     stock_item_id: uuid.UUID
     quantity: Decimal
+
+class RecipeLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    stock_item_id: uuid.UUID
+    quantity: Decimal
+
+
+class RecipeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    menu_item_id: uuid.UUID
+    is_active: bool
+    lines: list[RecipeLineRead] = []

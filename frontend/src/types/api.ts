@@ -61,3 +61,10 @@ export type GoodsReceivedNote = {
   id: string; purchase_order_id: string; store_id: string;
   received_by: string; received_at: string; notes: string | null;
 };
+
+export type RecipeLine = {
+  id: string; stock_item_id: string; quantity: string;
+};
+export type Recipe = {
+  id: string; menu_item_id: string; is_active: boolean; lines: RecipeLine[];
+};
