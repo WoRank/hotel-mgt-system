@@ -14,6 +14,11 @@ const POLICY: Record<string, Role[]> = {
   "reservation:cancel": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
   "checkin:execute": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
   "checkout:execute": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
+  "pos:sale": ["super_admin", "general_manager", "cashier"],
+  "pos:void": ["super_admin", "general_manager", "reception_supervisor"],
+  "inventory:read": ["super_admin", "general_manager", "storekeeper"],
+  "inventory:manage": ["super_admin", "general_manager", "storekeeper"],
+  "procurement:manage": ["super_admin", "general_manager", "storekeeper"],
 };
 
 export function can(role: string | undefined, resource: string, action: string): boolean {

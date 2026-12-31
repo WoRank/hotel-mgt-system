@@ -4,7 +4,20 @@ from app.models.property import Outlet, Property, RatePlan, Room, RoomType, Stor
 from app.models.reservation import Reservation, ReservationRoom
 from app.models.user import User
 
+from app.models.pos import (
+    MenuCategory, MenuItem, PosOrder, PosOrderLine, PosPayment, CashierShift,
+)
+from app.models.inventory import (
+    StockItem, Recipe, RecipeLine, StockMovement, StockBalance,
+)
+from app.models.procurement import (
+    Supplier, PurchaseOrder, PurchaseOrderLine, GoodsReceivedNote,
+)
+
 __all__ = [
     "AuditEvent", "Guest", "Outlet", "Property", "RatePlan", "Room",
     "RoomType", "Store", "TaxRule", "Reservation", "ReservationRoom", "User",
+    "MenuCategory", "MenuItem", "PosOrder", "PosOrderLine", "PosPayment", "CashierShift",
+    "StockItem", "Recipe", "RecipeLine", "StockMovement", "StockBalance",
+    "Supplier", "PurchaseOrder", "PurchaseOrderLine", "GoodsReceivedNote",
 ]

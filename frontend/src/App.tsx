@@ -6,6 +6,14 @@ import { RoomsPage } from "./features/rooms/RoomsPage";
 import { GuestsPage } from "./features/guests/GuestsPage";
 import { ReservationsPage } from "./features/reservations/ReservationsPage";
 import { NewReservationPage } from "./features/reservations/NewReservationPage";
+import { PosPage } from "./features/pos/PosPage";
+import { MenuPage } from "./features/pos/MenuPage";
+import { InventoryPage } from "./features/inventory/InventoryPage";
+import { ProcurementPage } from "./features/procurement/ProcurementPage";
+
+const PROPERTY_ID = "00000000-0000-0000-0000-000000000001";
+const OUTLET_ID = "c027931b-3899-4b4f-ad4e-408fe6399720";
+const STORE_ID = "82703ba3-2966-4fb5-8905-6cb7eff02422";
 
 export default function App() {
   return (
@@ -17,6 +25,16 @@ export default function App() {
         <Route path="/guests" element={<GuestsPage />} />
         <Route path="/reservations" element={<ReservationsPage />} />
         <Route path="/reservations/new" element={<NewReservationPage />} />
+        <Route path="/pos" element={<PosPage outletId={OUTLET_ID} />} />
+        <Route path="/pos/menu" element={<MenuPage outletId={OUTLET_ID} />} />
+        <Route
+          path="/inventory"
+          element={<InventoryPage propertyId={PROPERTY_ID} storeId={STORE_ID} />}
+        />
+        <Route
+          path="/procurement"
+          element={<ProcurementPage propertyId={PROPERTY_ID} storeId={STORE_ID} />}
+        />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

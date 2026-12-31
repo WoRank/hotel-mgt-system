@@ -13,7 +13,10 @@ config.set_main_option("sqlalchemy.url", get_settings().database_url)
 
 target_metadata = Base.metadata
 
-
+connect_args = {}
+if get_settings().database_url.startswith("postgresql"):
+    connect_args = {"ssl": "require"}
+    
 def run_migrations_offline() -> None:
     context.configure(
         url=config.get_main_option("sqlalchemy.url"),

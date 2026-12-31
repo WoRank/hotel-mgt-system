@@ -1,5 +1,6 @@
 import { Link, Outlet, useNavigate } from "react-router-dom";
 import { currentUser, tokenStore } from "../lib/auth";
+import { can } from "../lib/permissions";
 
 export function Layout() {
   const nav = useNavigate();
@@ -10,6 +11,8 @@ export function Layout() {
     nav("/login");
   }
 
+  const role = user?.role;
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="bg-slate-900 text-white px-6 py-3 flex items-center justify-between">
@@ -19,6 +22,19 @@ export function Layout() {
             <Link to="/reservations" className="hover:underline">Reservations</Link>
             <Link to="/rooms" className="hover:underline">Rooms</Link>
             <Link to="/guests" className="hover:underline">Guests</Link>
+
+            {can(role, "pos", "sale") && (
+              <>
+                <Link to="/pos" className="hover:underline">POS</Link>
+                <Link to="/pos/menu" className="hover:underline">Menu</Link>
+              </>
+            )}
+            {can(role, "inventory", "read") && (
+              <Link to="/inventory" className="hover:underline">Inventory</Link>
+            )}
+            {can(role, "procurement", "manage") && (
+              <Link to="/procurement" className="hover:underline">Procurement</Link>
+            )}
           </nav>
         </div>
         <div className="text-sm flex items-center gap-4">
