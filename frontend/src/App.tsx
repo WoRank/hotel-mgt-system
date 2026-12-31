@@ -26,7 +26,10 @@ export default function App() {
         <Route path="/reservations" element={<ReservationsPage />} />
         <Route path="/reservations/new" element={<NewReservationPage />} />
         <Route path="/pos" element={<PosPage outletId={OUTLET_ID} />} />
-        <Route path="/pos/menu" element={<MenuPage outletId={OUTLET_ID} />} />
+        <Route
+          path="/pos/menu"
+          element={<MenuPage outletId={OUTLET_ID} propertyId={PROPERTY_ID} />}
+        />
         <Route
           path="/inventory"
           element={<InventoryPage propertyId={PROPERTY_ID} storeId={STORE_ID} />}

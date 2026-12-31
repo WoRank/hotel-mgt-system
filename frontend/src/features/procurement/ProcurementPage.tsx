@@ -98,6 +98,16 @@ export function ProcurementPage({
     onError: (e) => setErr(apiErrorMessage(e)),
   });
 
+  const sendPo = useMutation({
+    mutationFn: async (id: string) =>
+      (await api.post<PurchaseOrder>(`/api/v1/procurement/purchase-orders/${id}/send`)).data,
+    onSuccess: () => {
+      setErr("");
+      qc.invalidateQueries({ queryKey: ["purchase-orders", propertyId] });
+    },
+    onError: (e) => setErr(apiErrorMessage(e)),
+  });
+
   function addLine() {
     setPo((p) => ({ ...p, lines: [...p.lines, { stock_item_id: "", quantity: "1", unit_cost: "0" }] }));
   }
@@ -131,11 +141,21 @@ export function ProcurementPage({
       setGrn({ purchase_order_id: "", notes: "" });
       setErr("");
       qc.invalidateQueries({ queryKey: ["grns", propertyId] });
+      qc.invalidateQueries({ queryKey: ["purchase-orders", propertyId] });
+      qc.invalidateQueries({ queryKey: ["stock-balances", storeId] });
+      qc.invalidateQueries({ queryKey: ["stock-movements", storeId] });
     },
     onError: (e) => setErr(apiErrorMessage(e)),
   });
 
-  const busy = createSupplier.isPending || createPo.isPending || createGrn.isPending;
+  const busy =
+    createSupplier.isPending || createPo.isPending ||
+    sendPo.isPending || createGrn.isPending;
+
+  // Only POs that can be received (sent or draft) show in the GRN dropdown
+  const receivableOrders = orders.data?.filter(
+    (o) => o.status === "sent" || o.status === "draft"
+  ) ?? [];
 
   return (
     <div>
@@ -243,14 +263,14 @@ export function ProcurementPage({
         <thead className="bg-slate-100 text-left">
           <tr><th className="p-3">ID</th><th className="p-3">Supplier</th>
             <th className="p-3">Status</th><th className="p-3">Date</th>
-            <th className="p-3">Lines</th></tr>
+            <th className="p-3">Lines</th><th className="p-3" /></tr>
         </thead>
         <tbody>
           {orders.isLoading && (
-            <tr><td className="p-3 text-slate-500" colSpan={5}>Loading orders…</td></tr>
+            <tr><td className="p-3 text-slate-500" colSpan={6}>Loading orders…</td></tr>
           )}
           {orders.data?.length === 0 && (
-            <tr><td className="p-3 text-slate-500" colSpan={5}>No purchase orders yet.</td></tr>
+            <tr><td className="p-3 text-slate-500" colSpan={6}>No purchase orders yet.</td></tr>
           )}
           {orders.data?.map((o) => (
             <tr key={o.id} className="border-t">
@@ -259,6 +279,13 @@ export function ProcurementPage({
               <td className="p-3">{o.status}</td>
               <td className="p-3">{o.order_date}</td>
               <td className="p-3">{o.lines.length}</td>
+              <td className="p-3">
+                {o.status === "draft" && (
+                  <Button onClick={() => sendPo.mutate(o.id)} disabled={busy}>
+                    {sendPo.isPending ? "…" : "Send"}
+                  </Button>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -274,9 +301,9 @@ export function ProcurementPage({
               value={grn.purchase_order_id}
               onChange={(e) => setGrn({ ...grn, purchase_order_id: e.target.value })}>
               <option value="">Select…</option>
-              {orders.data?.map((o) => (
+              {receivableOrders.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.id.slice(0, 8)} — {supplierById.get(o.supplier_id)?.name ?? "?"}
+                  {o.id.slice(0, 8)} — {supplierById.get(o.supplier_id)?.name ?? "?"} ({o.status})
                 </option>
               ))}
             </select>
@@ -286,7 +313,7 @@ export function ProcurementPage({
           <div className="flex items-end">
             <Button onClick={() => createGrn.mutate()}
               disabled={!grn.purchase_order_id || !storeId || busy}>
-              Record
+              {createGrn.isPending ? "Recording…" : "Record"}
             </Button>
           </div>
         </div>
