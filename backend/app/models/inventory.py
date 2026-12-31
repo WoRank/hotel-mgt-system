@@ -22,27 +22,24 @@ class StockItem(Base):
 
 class Recipe(Base):
     __tablename__ = "recipes"
+    id = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    menu_item_id = mapped_column(UUID(as_uuid=True), ForeignKey("menu_items.id"), nullable=False, unique=True)
+    is_active = mapped_column(Boolean, nullable=False, default=True)
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    menu_item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("menu_items.id"), nullable=False, unique=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-
-    lines: Mapped[list["RecipeLine"]] = relationship(
-        back_populates="recipe", cascade="all, delete-orphan"
-    )
+    # Relationship lives HERE on Recipe
+    lines = relationship("RecipeLine", back_populates="recipe", cascade="all, delete-orphan")
 
 
 class RecipeLine(Base):
     __tablename__ = "recipe_lines"
+    id = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    recipe_id = mapped_column(UUID(as_uuid=True), ForeignKey("recipes.id"), nullable=False)
+    stock_item_id = mapped_column(UUID(as_uuid=True), ForeignKey("stock_items.id"), nullable=False)
+    quantity = mapped_column(Numeric(12, 3), nullable=False)
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    recipe_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recipes.id"), nullable=False)
-    stock_item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stock_items.id"), nullable=False)
-    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
-
-    recipe: Mapped[Recipe] = relationship(back_populates="lines")
-
-
+    # Relationship lives HERE on RecipeLine — named "recipe", NOT "lines"
+    recipe = relationship("Recipe", back_populates="lines")
+    
 class StockMovement(Base):
     """Immutable ledger. Balance is computed from SUM of movements, never stored mutably."""
     __tablename__ = "stock_movements"

@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -15,6 +15,7 @@ from app.schemas.procurement import (
     GoodsReceivedNoteCreate, GoodsReceivedNoteRead, PurchaseOrderCreate,
     PurchaseOrderRead, SupplierCreate, SupplierRead,
 )
+from app.services import inventory_service
 
 router = APIRouter(prefix="/procurement", tags=["procurement"])
 
@@ -89,6 +90,29 @@ async def create_purchase_order(
     return (await db.execute(stmt)).scalar_one()
 
 
+@router.post("/purchase-orders/{po_id}/send", response_model=PurchaseOrderRead)
+async def send_purchase_order(
+    po_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require("procurement", "manage")),
+):
+    po = (await db.execute(
+        select(PurchaseOrder)
+        .options(selectinload(PurchaseOrder.lines))
+        .where(PurchaseOrder.id == po_id)
+    )).scalar_one_or_none()
+    if not po:
+        raise HTTPException(status_code=404, detail="Purchase order not found")
+    if po.status != "draft":
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot send purchase order in status '{po.status}'",
+        )
+    po.status = "sent"
+    await db.commit()
+    return po
+
+
 @router.get("/goods-received", response_model=list[GoodsReceivedNoteRead])
 async def list_grns(
     db: AsyncSession = Depends(get_db),
@@ -105,14 +129,51 @@ async def create_grn(
     db: AsyncSession = Depends(get_db),
     actor=Depends(require("procurement", "manage")),
 ):
+    # Load the PO with lines
+    po = (await db.execute(
+        select(PurchaseOrder)
+        .options(selectinload(PurchaseOrder.lines))
+        .where(PurchaseOrder.id == payload.purchase_order_id)
+    )).scalar_one_or_none()
+
+    if not po:
+        raise HTTPException(status_code=404, detail="Purchase order not found")
+    if po.status in ("received", "closed", "cancelled"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot receive goods for purchase order in status '{po.status}'",
+        )
+    if not po.lines:
+        raise HTTPException(status_code=409, detail="Purchase order has no lines to receive")
+
+    # Create the GRN record
     grn = GoodsReceivedNote(
-        purchase_order_id=payload.purchase_order_id,
+        purchase_order_id=po.id,
         store_id=payload.store_id,
         received_by=actor.id,
         received_at=datetime.now(timezone.utc),
         notes=payload.notes,
     )
     db.add(grn)
+    await db.flush()  # so grn.id is available
+
+    # Receive each PO line into stock
+    for line in po.lines:
+        await inventory_service.apply_movement(
+            db,
+            store_id=payload.store_id,
+            stock_item_id=line.stock_item_id,
+            movement_type="receipt",
+            quantity=line.quantity,
+            reference_type="goods_received_note",
+            reference_id=grn.id,
+            reason=f"GRN for PO {po.id}",
+            actor=actor,
+        )
+
+    # Mark PO as received
+    po.status = "received"
+
     await db.commit()
     await db.refresh(grn)
     return grn
