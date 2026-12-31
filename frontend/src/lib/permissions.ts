@@ -1,0 +1,22 @@
+export type Role =
+  | "super_admin" | "general_manager" | "front_desk" | "reception_supervisor"
+  | "cashier" | "storekeeper" | "accountant" | "auditor" | "housekeeping";
+
+const POLICY: Record<string, Role[]> = {
+  "user:manage": ["super_admin"],
+  "property:manage": ["super_admin", "general_manager"],
+  "room:read": ["super_admin", "general_manager", "front_desk", "reception_supervisor", "housekeeping"],
+  "room:manage": ["super_admin", "general_manager"],
+  "guest:read": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
+  "guest:manage": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
+  "reservation:read": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
+  "reservation:create": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
+  "reservation:cancel": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
+  "checkin:execute": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
+  "checkout:execute": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
+};
+
+export function can(role: string | undefined, resource: string, action: string): boolean {
+  if (!role) return false;
+  return POLICY[`${resource}:${action}`]?.includes(role as Role) ?? false;
+}

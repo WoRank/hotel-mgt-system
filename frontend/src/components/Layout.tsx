@@ -1,0 +1,36 @@
+import { Link, Outlet, useNavigate } from "react-router-dom";
+import { currentUser, tokenStore } from "../lib/auth";
+
+export function Layout() {
+  const nav = useNavigate();
+  const user = currentUser();
+
+  function logout() {
+    tokenStore.clear();
+    nav("/login");
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="bg-slate-900 text-white px-6 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-6">
+          <span className="font-semibold">HMS</span>
+          <nav className="flex gap-4 text-sm">
+            <Link to="/reservations" className="hover:underline">Reservations</Link>
+            <Link to="/rooms" className="hover:underline">Rooms</Link>
+            <Link to="/guests" className="hover:underline">Guests</Link>
+          </nav>
+        </div>
+        <div className="text-sm flex items-center gap-4">
+          <span>{user?.role}</span>
+          <button onClick={logout} className="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600">
+            Logout
+          </button>
+        </div>
+      </header>
+      <main className="p-6 max-w-6xl mx-auto">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
