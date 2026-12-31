@@ -42,6 +42,11 @@ POLICY: dict[str, set[Role]] = {
     "checkout:execute": {Role.SUPER_ADMIN, Role.GENERAL_MANAGER, Role.FRONT_DESK,
                          Role.RECEPTION_SUPERVISOR},
     "audit:read": {Role.SUPER_ADMIN, Role.GENERAL_MANAGER, Role.AUDITOR},
+    "pos:sale": {Role.SUPER_ADMIN, Role.GENERAL_MANAGER, Role.CASHIER},
+    "pos:void": {Role.SUPER_ADMIN, Role.GENERAL_MANAGER, Role.RECEPTION_SUPERVISOR},
+    "inventory:read": {Role.SUPER_ADMIN, Role.GENERAL_MANAGER, Role.STOREKEEPER},
+    "inventory:manage": {Role.SUPER_ADMIN, Role.GENERAL_MANAGER, Role.STOREKEEPER},
+    "procurement:manage": {Role.SUPER_ADMIN, Role.GENERAL_MANAGER, Role.STOREKEEPER},
 }
 
 
