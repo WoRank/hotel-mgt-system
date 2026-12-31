@@ -1,6 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from sqlalchemy import UniqueConstraint
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String
 from sqlalchemy.dialects.postgresql import UUID
@@ -30,15 +31,16 @@ class RoomType(Base):
     capacity: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
 
 
+
 class Room(Base):
     __tablename__ = "rooms"
+    __table_args__ = (UniqueConstraint("property_id", "number", name="uq_rooms_property_number"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     property_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("properties.id"), nullable=False)
     room_type_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("room_types.id"), nullable=False)
     number: Mapped[str] = mapped_column(String(20), nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="clean", nullable=False)
-    # status: clean | dirty | cleaning | inspected | occupied | out_of_order
 
     room_type: Mapped[RoomType] = relationship()
 

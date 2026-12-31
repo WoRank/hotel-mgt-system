@@ -7,6 +7,9 @@ from app.core.permissions import require
 from app.db.session import get_db
 from app.schemas.reservation import ReservationCreate, ReservationRead
 from app.services import reservation_service as svc
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+from app.models.reservation import Reservation
 
 router = APIRouter(prefix="/reservations", tags=["reservations"])
 
@@ -54,3 +57,14 @@ async def check_out(
     actor=Depends(require("checkout", "execute")),
 ):
     return await svc.check_out(db, res_id, actor=actor)
+
+
+@router.get("", response_model=list[ReservationRead])
+async def list_reservations(
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require("reservation", "read")),
+):
+    stmt = select(Reservation).options(selectinload(Reservation.rooms)).order_by(
+        Reservation.check_in_date.desc()
+    )
+    return (await db.execute(stmt)).scalars().all()

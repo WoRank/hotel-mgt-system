@@ -6,11 +6,7 @@ from sqlalchemy import pool
 
 from app.core.config import get_settings
 from app.db.base import Base
-import app.models.user          # noqa: F401
-import app.models.property      # noqa: F401
-import app.models.guest         # noqa: F401
-import app.models.reservation   # noqa: F401
-import app.models.audit         # noqa: F401
+import app.models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", get_settings().database_url)

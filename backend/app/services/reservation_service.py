@@ -30,15 +30,27 @@ async def create_reservation(
     await db.flush()  # get res.id
 
     for r in payload.rooms:
-        db.add(ReservationRoom(reservation_id=res.id, room_id=r.room_id, rate=r.rate))
+        db.add(ReservationRoom(
+            reservation_id=res.id,
+            room_id=r.room_id,
+            rate=r.rate,
+            check_in_date=payload.check_in_date,   # ← add this
+            check_out_date=payload.check_out_date, # ← add this
+        ))
 
     try:
         await db.flush()
     except IntegrityError as exc:
         await db.rollback()
-        # Raised by the PostgreSQL exclusion constraint on overlapping reservations
+        # Only the exclusion constraint maps to 409; surface other errors honestly
+        if "no_overlapping_room_reservation" in str(exc.orig):
+            raise DomainError(
+                "Room is already booked for the selected dates",
+                status_code=409,
+            ) from exc
         raise DomainError(
-            "Room is already booked for the selected dates", status_code=409
+            f"Database constraint violation: {exc.orig}",
+            status_code=400,
         ) from exc
 
     await write_audit(
@@ -52,7 +64,6 @@ async def create_reservation(
     )
     await db.commit()
     return await get_reservation(db, res.id)
-
 
 async def get_reservation(db: AsyncSession, res_id: uuid.UUID) -> Reservation:
     stmt = (
