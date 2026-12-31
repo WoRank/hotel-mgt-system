@@ -83,3 +83,17 @@ class OrderRead(BaseModel):
     confirmed_at: datetime | None
     lines: list[OrderLineRead] = []
     payments: list[PaymentRead] = []
+
+class MenuCategoryCreate(BaseModel):
+    outlet_id: uuid.UUID
+    name: str
+    sort_order: int = 0
+
+
+class MenuItemCreate(BaseModel):
+    outlet_id: uuid.UUID
+    category_id: uuid.UUID | None = None
+    name: str
+    price: Decimal = Field(ge=0)
+    is_active: bool = True
+    available_for_room_service: bool = False

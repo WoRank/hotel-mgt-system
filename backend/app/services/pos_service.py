@@ -140,3 +140,33 @@ async def void_order(db: AsyncSession, order_id: uuid.UUID, *, reason: str, acto
     )
     await db.commit()
     return order
+
+async def add_payment(db: AsyncSession, order_id: uuid.UUID, payload, *, actor) -> PosOrder:
+    """Record a payment against an order; mark paid when total is covered."""
+    order = await get_order(db, order_id)
+    if order.status == "voided":
+        raise DomainError("Cannot pay a voided order", status_code=409)
+
+    payment = PosPayment(
+        order_id=order.id,
+        method=payload.method,
+        amount=payload.amount,
+        reference=payload.reference,
+        created_by=actor.id,
+    )
+    db.add(payment)
+    await db.flush()
+
+    paid = sum((p.amount for p in order.payments), Decimal("0")) + payload.amount
+    if paid >= order.total:
+        order.status = "paid"
+
+    await write_audit(
+        db, user_id=actor.id, role=actor.role,
+        action="pos.order.payment", resource_type="pos_order",
+        resource_id=str(order.id),
+        after={"method": payload.method, "amount": str(payload.amount)},
+    )
+    await db.commit()
+    return await get_order(db, order_id)
+

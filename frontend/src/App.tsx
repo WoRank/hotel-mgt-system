@@ -7,6 +7,7 @@ import { GuestsPage } from "./features/guests/GuestsPage";
 import { ReservationsPage } from "./features/reservations/ReservationsPage";
 import { NewReservationPage } from "./features/reservations/NewReservationPage";
 import { PosPage } from "./features/pos/PosPage";
+import { MenuPage } from "./features/pos/MenuPage";
 import { InventoryPage } from "./features/inventory/InventoryPage";
 import { ProcurementPage } from "./features/procurement/ProcurementPage";
 
@@ -25,11 +26,15 @@ export default function App() {
         <Route path="/reservations" element={<ReservationsPage />} />
         <Route path="/reservations/new" element={<NewReservationPage />} />
         <Route path="/pos" element={<PosPage outletId={OUTLET_ID} />} />
+        <Route path="/pos/menu" element={<MenuPage outletId={OUTLET_ID} />} />
         <Route
           path="/inventory"
           element={<InventoryPage propertyId={PROPERTY_ID} storeId={STORE_ID} />}
         />
-        <Route path="/procurement" element={<ProcurementPage propertyId={PROPERTY_ID} />} />
+        <Route
+          path="/procurement"
+          element={<ProcurementPage propertyId={PROPERTY_ID} storeId={STORE_ID} />}
+        />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

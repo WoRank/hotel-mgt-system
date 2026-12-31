@@ -44,7 +44,11 @@ async def apply_movement(
                 f"Stock item {stock_item_id} has no balance and store does not allow negative stock",
                 status_code=409,
             )
-        balance = StockBalance(store_id=store_id, stock_item_id=stock_item_id, quantity=Decimal("0"))
+        balance = StockBalance(
+            store_id=store_id,
+            stock_item_id=stock_item_id,
+            quantity=Decimal("0"),
+        )
         db.add(balance)
         await db.flush()
 
@@ -59,13 +63,6 @@ async def apply_movement(
                 f"Insufficient stock for item {stock_item_id}: have {balance.quantity}, need {abs(quantity)}",
                 status_code=409,
             )
-
-
-async def list_balances(db: AsyncSession, store_id: uuid.UUID) -> list[StockBalance]:
-    return (
-        await db.execute(select(StockBalance).where(StockBalance.store_id == store_id))
-    ).scalars().all()
-
 
     # 3. Write immutable movement
     movement = StockMovement(
@@ -85,3 +82,9 @@ async def list_balances(db: AsyncSession, store_id: uuid.UUID) -> list[StockBala
 
     await db.flush()
     return movement
+
+
+async def list_balances(db: AsyncSession, store_id: uuid.UUID) -> list[StockBalance]:
+    return (
+        await db.execute(select(StockBalance).where(StockBalance.store_id == store_id))
+    ).scalars().all()

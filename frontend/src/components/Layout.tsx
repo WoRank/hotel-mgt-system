@@ -24,7 +24,10 @@ export function Layout() {
             <Link to="/guests" className="hover:underline">Guests</Link>
 
             {can(role, "pos", "sale") && (
-              <Link to="/pos" className="hover:underline">POS</Link>
+              <>
+                <Link to="/pos" className="hover:underline">POS</Link>
+                <Link to="/pos/menu" className="hover:underline">Menu</Link>
+              </>
             )}
             {can(role, "inventory", "read") && (
               <Link to="/inventory" className="hover:underline">Inventory</Link>

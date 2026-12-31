@@ -39,6 +39,7 @@ class PurchaseOrder(Base):
         back_populates="order", cascade="all, delete-orphan"
     )
 
+    lines = relationship("PurchaseOrderLine", back_populates="order", cascade="all, delete-orphan")
 
 class PurchaseOrderLine(Base):
     __tablename__ = "purchase_order_lines"
@@ -50,6 +51,7 @@ class PurchaseOrderLine(Base):
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
 
     order: Mapped[PurchaseOrder] = relationship(back_populates="lines")
+    order = relationship("PurchaseOrder", back_populates="lines")
 
 
 class GoodsReceivedNote(Base):

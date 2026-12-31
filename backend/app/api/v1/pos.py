@@ -7,7 +7,12 @@ from app.db.session import get_db
 from app.schemas.pos import OrderCreate, OrderRead, PaymentCreate
 from app.services import pos_service
 from app.models.pos import MenuCategory, MenuItem
-from app.schemas.pos import MenuCategoryRead, MenuItemRead
+from app.schemas.pos import (
+    MenuCategoryCreate,
+    MenuCategoryRead,
+    MenuItemCreate,
+    MenuItemRead,
+)
 
 router = APIRouter(prefix="/pos", tags=["pos"])
 
@@ -103,3 +108,28 @@ async def get_order(
     _=Depends(require("pos", "sale")),
 ):
     return await pos_service.get_order(db, order_id)
+
+@router.post("/menu-categories", response_model=MenuCategoryRead, status_code=201)
+async def create_menu_category(
+    payload: MenuCategoryCreate,
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require("pos", "sale")),
+):
+    c = MenuCategory(**payload.model_dump())
+    db.add(c)
+    await db.commit()
+    await db.refresh(c)
+    return c
+
+
+@router.post("/menu-items", response_model=MenuItemRead, status_code=201)
+async def create_menu_item(
+    payload: MenuItemCreate,
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require("pos", "sale")),
+):
+    m = MenuItem(**payload.model_dump())
+    db.add(m)
+    await db.commit()
+    await db.refresh(m)
+    return m
