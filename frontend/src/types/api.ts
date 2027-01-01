@@ -154,3 +154,10 @@ export type LowStockRow = {
   balance: string; reorder_level: string; shortage: string;
 };
 export type TransferResult = { out_movement_id: string; in_movement_id: string };
+
+export type RoomType = {
+  id: string;
+  property_id: string;
+  name: string;
+  base_rate: string;
+};
