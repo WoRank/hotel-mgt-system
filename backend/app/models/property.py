@@ -34,16 +34,15 @@ class RoomType(Base):
 
 class Room(Base):
     __tablename__ = "rooms"
-    __table_args__ = (UniqueConstraint("property_id", "number", name="uq_rooms_property_number"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    property_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("properties.id"), nullable=False)
-    room_type_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("room_types.id"), nullable=False)
-    number: Mapped[str] = mapped_column(String(20), nullable=False)
-    status: Mapped[str] = mapped_column(String(20), default="clean", nullable=False)
+    id = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    property_id = mapped_column(UUID(as_uuid=True), ForeignKey("properties.id"), nullable=False)
+    room_type_id = mapped_column(UUID(as_uuid=True), ForeignKey("room_types.id"), nullable=False)
+    number = mapped_column(String(20), nullable=False)
+    status = mapped_column(String(20), nullable=False, default="available")
+    housekeeping_status = mapped_column(String(20), nullable=False, default="clean")  # <-- new
 
-    room_type: Mapped[RoomType] = relationship()
-
+    room_type = relationship("RoomType")
 
 class Outlet(Base):
     __tablename__ = "outlets"

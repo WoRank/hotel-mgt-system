@@ -2,73 +2,45 @@
 All mutations write an audit event in the same transaction."""
 
 import uuid
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.audit import write_audit
 from app.core.errors import DomainError
+from app.models import Folio, FolioEntry, Room
 from app.models.reservation import Reservation, ReservationRoom
 from app.schemas.reservation import ReservationCreate
 
 
-async def create_reservation(
-    db: AsyncSession, payload: ReservationCreate, *, actor
-) -> Reservation:
-    total = sum((r.rate for r in payload.rooms), Decimal("0"))
-    res = Reservation(
-        property_id=payload.property_id,
-        guest_id=payload.guest_id,
-        check_in_date=payload.check_in_date,
-        check_out_date=payload.check_out_date,
-        total_amount=total,
-    )
-    db.add(res)
-    await db.flush()  # get res.id
+VALID_TRANSITIONS = {
+    "pending": ["confirmed", "cancelled"],
+    "confirmed": ["checked_in", "cancelled", "no_show"],
+    "checked_in": ["checked_out"],
+    "checked_out": [],       # terminal
+    "cancelled": [],         # terminal
+    "no_show": [],           # terminal
+}
 
-    for r in payload.rooms:
-        db.add(ReservationRoom(
-            reservation_id=res.id,
-            room_id=r.room_id,
-            rate=r.rate,
-            check_in_date=payload.check_in_date,   # ← add this
-            check_out_date=payload.check_out_date, # ← add this
-        ))
 
-    try:
-        await db.flush()
-    except IntegrityError as exc:
-        await db.rollback()
-        # Only the exclusion constraint maps to 409; surface other errors honestly
-        if "no_overlapping_room_reservation" in str(exc.orig):
-            raise DomainError(
-                "Room is already booked for the selected dates",
-                status_code=409,
-            ) from exc
-        raise DomainError(
-            f"Database constraint violation: {exc.orig}",
-            status_code=400,
-        ) from exc
-
-    await write_audit(
-        db,
-        user_id=actor.id,
-        role=actor.role,
-        action="reservation.create",
-        resource_type="reservation",
-        resource_id=str(res.id),
-        after={"check_in": str(payload.check_in_date), "check_out": str(payload.check_out_date)},
-    )
-    await db.commit()
-    return await get_reservation(db, res.id)
+# ---------- Internal helpers ----------
 
 async def get_reservation(db: AsyncSession, res_id: uuid.UUID) -> Reservation:
+    """Fetch a reservation with rooms + folio + entries eagerly loaded.
+
+    Eager loading is essential — the reservation object is passed to code
+    that accesses .folio and .rooms synchronously, and a lazy load would
+    trigger MissingGreenlet under async SQLAlchemy.
+    """
     stmt = (
         select(Reservation)
-        .options(selectinload(Reservation.rooms))
+        .options(
+            selectinload(Reservation.rooms),
+            selectinload(Reservation.folio).selectinload(Folio.entries),
+        )
         .where(Reservation.id == res_id)
     )
     res = (await db.execute(stmt)).scalar_one_or_none()
@@ -77,49 +49,378 @@ async def get_reservation(db: AsyncSession, res_id: uuid.UUID) -> Reservation:
     return res
 
 
-async def cancel_reservation(db: AsyncSession, res_id: uuid.UUID, *, actor) -> Reservation:
-    res = await get_reservation(db, res_id)
-    if res.status in {"checked_in", "checked_out"}:
-        raise DomainError("Cannot cancel a reservation in progress", status_code=409)
-    before = {"status": res.status}
-    res.status = "cancelled"
+async def _cascade_room_status(
+    db: AsyncSession,
+    reservation: Reservation,
+    old_status: str,
+    new_status: str,
+) -> None:
+    """Update room housekeeping status based on the reservation lifecycle."""
+    room_ids = [rr.room_id for rr in reservation.rooms]
+    if not room_ids:
+        return
+
+    if new_status == "confirmed":
+        new_room_status = "reserved"
+    elif new_status == "checked_in":
+        new_room_status = "occupied"
+    elif new_status == "checked_out":
+        new_room_status = "dirty"           # triggers housekeeping
+    elif new_status in ("cancelled", "no_show"):
+        new_room_status = "available"
+    else:
+        return  # pending doesn't change room
+
+    rooms = (
+        await db.execute(select(Room).where(Room.id.in_(room_ids)))
+    ).scalars().all()
+    for room in rooms:
+        room.housekeeping_status = new_room_status
+
+
+async def transition_status(
+    db: AsyncSession,
+    reservation_id: uuid.UUID,
+    new_status: str,
+    *,
+    actor,
+    reason: str | None = None,
+) -> Reservation:
+    reservation = await get_reservation(db, reservation_id)
+
+    allowed = VALID_TRANSITIONS.get(reservation.status, [])
+    if new_status not in allowed:
+        raise DomainError(
+            f"Cannot transition reservation from '{reservation.status}' to '{new_status}'. "
+            f"Allowed: {allowed}",
+            status_code=409,
+        )
+
+    old_status = reservation.status
+    reservation.status = new_status
+
+    await _cascade_room_status(db, reservation, old_status, new_status)
+
     await write_audit(
         db,
         user_id=actor.id,
         role=actor.role,
-        action="reservation.cancel",
+        action=f"reservation.{new_status}",
         resource_type="reservation",
-        resource_id=str(res.id),
-        before=before,
-        after={"status": "cancelled"},
+        resource_id=str(reservation.id),
+        before={"status": old_status},
+        after={"status": new_status},
+        reason=reason,
     )
-    await db.commit()
-    return res
+
+    return reservation
 
 
-async def check_in(db: AsyncSession, res_id: uuid.UUID, *, actor) -> Reservation:
-    res = await get_reservation(db, res_id)
-    if res.status != "booked":
-        raise DomainError(f"Cannot check in from status '{res.status}'", status_code=409)
-    res.status = "checked_in"
+async def _post_room_charge(
+    db: AsyncSession, reservation: Reservation, *, actor
+) -> None:
+    """Post the full stay's room charge to the reservation folio at check-in."""
+    folio = reservation.folio
+    if not folio:
+        raise DomainError("Reservation folio not found", status_code=404)
+
+    nights = max(
+        (reservation.check_out_date - reservation.check_in_date).days, 1
+    )
+    amount = reservation.total_amount
+    if amount <= 0:
+        return  # nothing to charge
+
+    entry = FolioEntry(
+        folio_id=folio.id,
+        entry_type="charge",
+        description=(
+            f"Room charge — {reservation.check_in_date} to "
+            f"{reservation.check_out_date} "
+            f"({nights} night{'s' if nights != 1 else ''})"
+        ),
+        amount=amount,
+        reference_type="reservation",
+        reference_id=reservation.id,
+        posted_by=actor.id,
+    )
+    db.add(entry)
+    folio.balance = (folio.balance or Decimal("0")) + amount
+
     await write_audit(
-        db, user_id=actor.id, role=actor.role,
-        action="reservation.check_in", resource_type="reservation",
-        resource_id=str(res.id), after={"status": "checked_in"},
+        db,
+        user_id=actor.id,
+        role=actor.role,
+        action="folio.room_charge",
+        resource_type="folio",
+        resource_id=str(folio.id),
+        after={"amount": str(amount), "balance": str(folio.balance)},
     )
-    await db.commit()
-    return res
 
 
-async def check_out(db: AsyncSession, res_id: uuid.UUID, *, actor) -> Reservation:
-    res = await get_reservation(db, res_id)
-    if res.status != "checked_in":
-        raise DomainError(f"Cannot check out from status '{res.status}'", status_code=409)
-    res.status = "checked_out"
+async def _post_cancellation_fee(
+    db: AsyncSession, reservation: Reservation, fee: Decimal, *, actor
+) -> None:
+    folio = reservation.folio
+    if not folio:
+        raise DomainError("Reservation folio not found", status_code=404)
+
+    fee = Decimal(fee)
+    entry = FolioEntry(
+        folio_id=folio.id,
+        entry_type="charge",
+        description="Cancellation / no-show fee",
+        amount=fee,
+        reference_type="reservation",
+        reference_id=reservation.id,
+        posted_by=actor.id,
+    )
+    db.add(entry)
+    folio.balance = (folio.balance or Decimal("0")) + fee
+
     await write_audit(
-        db, user_id=actor.id, role=actor.role,
-        action="reservation.check_out", resource_type="reservation",
-        resource_id=str(res.id), after={"status": "checked_out"},
+        db,
+        user_id=actor.id,
+        role=actor.role,
+        action="folio.cancellation_fee",
+        resource_type="folio",
+        resource_id=str(folio.id),
+        after={"amount": str(fee), "balance": str(folio.balance)},
     )
+
+
+# ---------- Public operations ----------
+
+async def create_reservation(
+    db: AsyncSession, payload: ReservationCreate, *, actor
+) -> Reservation:
+    nights = (payload.check_out_date - payload.check_in_date).days
+    total = sum((r.rate for r in payload.rooms), Decimal("0")) * max(nights, 1)
+
+    reservation = Reservation(
+        guest_id=payload.guest_id,
+        property_id=payload.property_id,
+        check_in_date=payload.check_in_date,
+        check_out_date=payload.check_out_date,
+        status="pending",
+        total_amount=total,
+        created_by=actor.id,
+    )
+    db.add(reservation)
+    await db.flush()
+
+    for room_line in payload.rooms:
+        room = (
+            await db.execute(select(Room).where(Room.id == room_line.room_id))
+        ).scalar_one_or_none()
+        if not room:
+            raise DomainError(
+                f"Room {room_line.room_id} not found", status_code=404
+            )
+        db.add(ReservationRoom(
+            reservation_id=reservation.id,
+            room_id=room_line.room_id,
+            rate=room_line.rate,
+        ))
+
+    folio = Folio(
+        reservation_id=reservation.id,
+        guest_id=payload.guest_id,
+        status="open",
+        balance=Decimal("0"),
+    )
+    db.add(folio)
+
+    await write_audit(
+        db,
+        user_id=actor.id,
+        role=actor.role,
+        action="reservation.create",
+        resource_type="reservation",
+        resource_id=str(reservation.id),
+        after={
+            "check_in": str(payload.check_in_date),
+            "check_out": str(payload.check_out_date),
+        },
+    )
+
     await db.commit()
-    return res
+    return await get_reservation(db, reservation.id)
+
+
+async def confirm_reservation(
+    db: AsyncSession, reservation_id: uuid.UUID, *, actor
+) -> Reservation:
+    await transition_status(db, reservation_id, "confirmed", actor=actor)
+    await db.commit()
+    return await get_reservation(db, reservation_id)
+
+
+async def check_in(
+    db: AsyncSession, reservation_id: uuid.UUID, *, actor
+) -> Reservation:
+    reservation = await get_reservation(db, reservation_id)
+
+    if reservation.status != "confirmed":
+        raise DomainError(
+            f"Cannot check in reservation in status '{reservation.status}'",
+            status_code=409,
+        )
+
+    # Verify every room is ready for occupancy
+    for rr in reservation.rooms:
+        room = (
+            await db.execute(select(Room).where(Room.id == rr.room_id))
+        ).scalar_one()
+        if room.housekeeping_status not in ("clean", "inspected", "reserved"):
+            raise DomainError(
+                f"Room {room.number} is not ready for check-in "
+                f"(status: {room.housekeeping_status})",
+                status_code=409,
+            )
+
+    reservation.checked_in_at = datetime.now(timezone.utc)
+    await transition_status(db, reservation_id, "checked_in", actor=actor)
+    await _post_room_charge(db, reservation, actor=actor)
+
+    await db.commit()
+    return await get_reservation(db, reservation_id)
+
+
+async def check_out(
+    db: AsyncSession, reservation_id: uuid.UUID, *, actor
+) -> Reservation:
+    reservation = await get_reservation(db, reservation_id)
+
+    if reservation.status != "checked_in":
+        raise DomainError(
+            f"Cannot check out reservation in status '{reservation.status}'",
+            status_code=409,
+        )
+
+    folio = reservation.folio
+    if folio and folio.balance != 0:
+        raise DomainError(
+            f"Cannot check out: folio balance is {folio.balance}. "
+            "Settle the account first.",
+            status_code=409,
+        )
+
+    reservation.checked_out_at = datetime.now(timezone.utc)
+    await transition_status(db, reservation_id, "checked_out", actor=actor)
+
+    if folio:
+        folio.status = "closed"
+        folio.closed_at = datetime.now(timezone.utc)
+
+    await db.commit()
+    return await get_reservation(db, reservation_id)
+
+
+async def cancel_reservation(
+    db: AsyncSession,
+    reservation_id: uuid.UUID,
+    *,
+    reason: str,
+    actor,
+) -> Reservation:
+    reservation = await get_reservation(db, reservation_id)
+
+    if reservation.status not in ("pending", "confirmed"):
+        raise DomainError(
+            f"Cannot cancel reservation in status '{reservation.status}'",
+            status_code=409,
+        )
+
+    folio = reservation.folio
+    if folio and folio.balance > 0:
+        nights = (
+            reservation.check_out_date - reservation.check_in_date
+        ).days
+        fee = reservation.total_amount / max(nights, 1)
+        reservation.cancellation_fee = fee
+        await _post_cancellation_fee(db, reservation, fee, actor=actor)
+
+    reservation.cancelled_at = datetime.now(timezone.utc)
+    reservation.cancellation_reason = reason
+    await transition_status(
+        db, reservation_id, "cancelled", actor=actor, reason=reason
+    )
+
+    await db.commit()
+    return await get_reservation(db, reservation_id)
+
+
+async def mark_no_show(
+    db: AsyncSession, reservation_id: uuid.UUID, *, actor
+) -> Reservation:
+    reservation = await get_reservation(db, reservation_id)
+
+    if reservation.status != "confirmed":
+        raise DomainError(
+            f"Cannot mark no-show for reservation in status '{reservation.status}'",
+            status_code=409,
+        )
+
+    if reservation.check_in_date > date.today():
+        raise DomainError(
+            f"Cannot mark no-show before arrival date {reservation.check_in_date}",
+            status_code=409,
+        )
+
+    reservation.no_show_at = datetime.now(timezone.utc)
+    await transition_status(db, reservation_id, "no_show", actor=actor)
+
+    nights = (reservation.check_out_date - reservation.check_in_date).days
+    fee = reservation.total_amount / max(nights, 1)
+    reservation.cancellation_fee = fee
+    await _post_cancellation_fee(db, reservation, fee, actor=actor)
+
+    await db.commit()
+    return await get_reservation(db, reservation_id)
+
+async def post_payment(
+    db: AsyncSession,
+    folio_id: uuid.UUID,
+    amount: Decimal,
+    method: str,
+    *,
+    reference: str | None = None,
+    actor,
+) -> Folio:
+    folio = (
+        await db.execute(
+            select(Folio)
+            .options(selectinload(Folio.entries))
+            .where(Folio.id == folio_id)
+        )
+    ).scalar_one_or_none()
+    if not folio:
+        raise DomainError("Folio not found", status_code=404)
+    if folio.status != "open":
+        raise DomainError(
+            "Cannot post payment to a closed folio", status_code=409
+        )
+
+    amount = Decimal(amount)
+    if amount > folio.balance:
+        raise DomainError(
+            f"Payment {amount} exceeds balance {folio.balance}",
+            status_code=409,
+        )
+
+    entry = FolioEntry(
+        folio_id=folio.id,
+        entry_type="payment",
+        description=f"Payment — {method}",
+        amount=-amount,
+        reference=reference,
+        reference_type="payment",
+        posted_by=actor.id,
+    )
+    db.add(entry)
+    folio.balance -= amount
+
+    await db.commit()
+    await db.refresh(folio)
+    return folio

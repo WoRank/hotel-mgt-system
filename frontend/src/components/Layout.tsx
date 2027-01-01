@@ -35,6 +35,9 @@ export function Layout() {
             {can(role, "procurement", "manage") && (
               <Link to="/procurement" className="hover:underline">Procurement</Link>
             )}
+            {can(role, "property", "manage") && (
+              <Link to="/stores" className="hover:underline">Stores</Link>
+            )}
           </nav>
         </div>
         <div className="text-sm flex items-center gap-4">

@@ -1,16 +1,36 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+MovementType = Literal[
+    "receipt",
+    "issue",
+    "transfer_out",
+    "transfer_in",
+    "adjustment",
+    "sale_deduction",
+    "return_to_supplier",
+    "wastage",
+    "stocktake_variance",
+]
 
 
 class StockItemCreate(BaseModel):
     property_id: uuid.UUID
-    name: str
-    unit: str
+    name: str = Field(min_length=1, max_length=150)
+    unit: str = Field(min_length=1, max_length=20)
     reorder_level: Decimal = Decimal("0")
     is_active: bool = True
+
+
+class StockItemUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=150)
+    unit: str | None = Field(default=None, min_length=1, max_length=20)
+    reorder_level: Decimal | None = None
+    is_active: bool | None = None
 
 
 class StockItemRead(BaseModel):
@@ -34,12 +54,29 @@ class RecipeCreate(BaseModel):
     lines: list[RecipeLineIn] = Field(min_length=1)
 
 
+class RecipeLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    stock_item_id: uuid.UUID
+    quantity: Decimal
+
+
+class RecipeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    menu_item_id: uuid.UUID
+    is_active: bool
+    lines: list[RecipeLineRead] = []
+
+
 class MovementCreate(BaseModel):
     store_id: uuid.UUID
     stock_item_id: uuid.UUID
-    movement_type: str
+    movement_type: MovementType
     quantity: Decimal
     reason: str | None = None
+    reference_type: str | None = None
+    reference_id: uuid.UUID | None = None
 
 
 class MovementRead(BaseModel):
@@ -62,16 +99,79 @@ class BalanceRead(BaseModel):
     stock_item_id: uuid.UUID
     quantity: Decimal
 
-class RecipeLineRead(BaseModel):
+
+class TransferCreate(BaseModel):
+    from_store_id: uuid.UUID
+    to_store_id: uuid.UUID
+    stock_item_id: uuid.UUID
+    quantity: Decimal = Field(gt=0)
+    reason: str | None = None
+
+
+class TransferRead(BaseModel):
+    out_movement_id: uuid.UUID
+    in_movement_id: uuid.UUID
+
+
+class ReturnCreate(BaseModel):
+    store_id: uuid.UUID
+    stock_item_id: uuid.UUID
+    quantity: Decimal = Field(gt=0)
+    reason: str = Field(min_length=1)
+    to_supplier: bool = False   # True -> return_to_supplier, False -> internal return (reversal of an issue)
+
+
+class StockCountLineIn(BaseModel):
+    stock_item_id: uuid.UUID
+    counted_quantity: Decimal = Field(ge=0)
+
+
+class StockCountCreate(BaseModel):
+    store_id: uuid.UUID
+    notes: str | None = None
+    lines: list[StockCountLineIn] = Field(min_length=1)
+
+
+class StockCountLineRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     stock_item_id: uuid.UUID
-    quantity: Decimal
+    system_quantity: Decimal
+    counted_quantity: Decimal
+    variance: Decimal
+    unit_cost: Decimal
 
 
-class RecipeRead(BaseModel):
+class StockCountRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
-    menu_item_id: uuid.UUID
-    is_active: bool
-    lines: list[RecipeLineRead] = []
+    store_id: uuid.UUID
+    counted_by: uuid.UUID
+    counted_at: datetime
+    status: str
+    notes: str | None
+    lines: list[StockCountLineRead] = []
+
+
+class ValuationRow(BaseModel):
+    stock_item_id: uuid.UUID
+    stock_item_name: str
+    unit: str
+    quantity: Decimal
+    unit_cost: Decimal
+    total_value: Decimal
+
+
+class ValuationReport(BaseModel):
+    store_id: uuid.UUID
+    rows: list[ValuationRow]
+    total_value: Decimal
+
+
+class LowStockRow(BaseModel):
+    stock_item_id: uuid.UUID
+    stock_item_name: str
+    unit: str
+    balance: Decimal
+    reorder_level: Decimal
+    shortage: Decimal
