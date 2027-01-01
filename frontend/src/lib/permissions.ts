@@ -21,6 +21,7 @@ const POLICY: Record<string, Role[]> = {
   "inventory:read": ["super_admin", "general_manager", "storekeeper"],
   "inventory:manage": ["super_admin", "general_manager", "storekeeper"],
   "procurement:manage": ["super_admin", "general_manager", "storekeeper"],
+  "audit:read": ["super_admin", "general_manager", "auditor"],
 };
 
 export function can(role: string | undefined, resource: string, action: string): boolean {

@@ -18,6 +18,9 @@ from app.models.procurement import (
     Supplier, PurchaseOrder, PurchaseOrderLine, GoodsReceivedNote,
 )
 
+from app.models.accounting import Account, JournalEntry, JournalLine
+from app.models.accounting_ar_ap import ArInvoice, ApBill, BusinessDate
+
 __all__ = [
     "AuditEvent", "Guest", "Outlet", "Property", "RatePlan", "Room",
     "RoomType", "Store", "TaxRule", "Reservation", "ReservationRoom", "User",
@@ -25,5 +28,6 @@ __all__ = [
     "MenuCategory", "MenuItem", "PosOrder", "PosOrderLine", "PosPayment", "CashierShift",
     "StockItem", "Recipe", "RecipeLine", "StockMovement", "StockBalance",
     "StockCount", "StockCountLine", "HousekeepingRecord", "BarBottle",
-    "Supplier", "PurchaseOrder", "PurchaseOrderLine", "GoodsReceivedNote",
+    "Supplier", "PurchaseOrder", "PurchaseOrderLine", "GoodsReceivedNote", "Account", "JournalEntry", "JournalLine",
+    "ArInvoice", "ApBill", "BusinessDate",
 ]
