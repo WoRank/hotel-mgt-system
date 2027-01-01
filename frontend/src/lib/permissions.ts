@@ -14,6 +14,8 @@ const POLICY: Record<string, Role[]> = {
   "reservation:cancel": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
   "checkin:execute": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
   "checkout:execute": ["super_admin", "general_manager", "front_desk", "reception_supervisor"],
+  "housekeeping:read": ["super_admin", "general_manager", "housekeeping", "front_desk", "reception_supervisor"],
+  "housekeeping:manage": ["super_admin", "general_manager", "housekeeping"],
   "pos:sale": ["super_admin", "general_manager", "cashier"],
   "pos:void": ["super_admin", "general_manager", "reception_supervisor"],
   "inventory:read": ["super_admin", "general_manager", "storekeeper"],

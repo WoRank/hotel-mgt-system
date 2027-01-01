@@ -22,7 +22,7 @@ class RoomRead(BaseModel):
     number: str
     status: str
     room_type_id: uuid.UUID
-
+    housekeeping_status: str
     model_config = {"from_attributes": True}
 
 

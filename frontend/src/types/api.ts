@@ -1,7 +1,53 @@
 export type User = { id: string; email: string; full_name: string; role: string; is_active: boolean };
-export type Room = { id: string; number: string; status: string; room_type_id: string };
+
+export type Room = {
+  id: string;
+  number: string;
+  status: string;
+  housekeeping_status: string;
+  room_type_id: string;
+};
+
 export type Guest = { id: string; full_name: string; email: string | null; phone: string | null };
+
 export type ReservationRoom = { room_id: string; rate: string };
+
+export type ReservationStatus =
+  | "pending" | "confirmed" | "checked_in" | "checked_out"
+  | "cancelled" | "no_show";
+
+export type Reservation = {
+  id: string;
+  guest_id: string;
+  status: ReservationStatus;
+  check_in_date: string;
+  check_out_date: string;
+  total_amount: string;
+  rooms: ReservationRoom[];
+};
+
+export type FolioEntry = {
+  id: string;
+  entry_type: "charge" | "payment";
+  description: string;
+  amount: string;
+  reference: string | null;
+  reference_type: string | null;
+  reference_id: string | null;
+  posted_by?: string;
+  posted_at: string;
+};
+
+export type Folio = {
+  id: string;
+  reservation_id: string;
+  guest_id: string;
+  status: "open" | "closed";
+  balance: string;
+  opened_at: string;
+  closed_at: string | null;
+  entries: FolioEntry[];
+};
 
 // ---- Phase 2: POS ----
 export type MenuCategory = { id: string; outlet_id: string; name: string; sort_order: number };
@@ -36,10 +82,22 @@ export type StockItem = {
 };
 export type StockMovement = {
   id: string; store_id: string; stock_item_id: string; movement_type: string;
-  quantity: string; reference_type: string | null; reference_id: string | null;
+  quantity: string; unit_cost: string | null;
+  reference_type: string | null; reference_id: string | null;
   reason: string | null; created_by: string; created_at: string;
 };
 export type StockBalance = { store_id: string; stock_item_id: string; quantity: string };
+
+// ---- Recipes ----
+export type RecipeLine = { id: string; stock_item_id: string; quantity: string };
+export type Recipe = {
+  id: string; menu_item_id: string; is_active: boolean; lines: RecipeLine[];
+};
+
+// ---- Stores ----
+export type Store = {
+  id: string; property_id: string; name: string; allow_negative_stock: boolean;
+};
 
 // ---- Phase 2: Procurement ----
 export type Supplier = {
@@ -57,80 +115,42 @@ export type GoodsReceivedNote = {
   received_by: string; received_at: string; notes: string | null;
 };
 
-export type RecipeLine = {
-  id: string; stock_item_id: string; quantity: string;
+// ---- Reports ----
+export type MovementLedgerRow = {
+  id: string; created_at: string; movement_type: string;
+  quantity: string; unit_cost: string | null;
+  reference_type: string | null; reference_id: string | null;
+  reason: string | null; stock_item_id: string;
 };
-export type Recipe = {
-  id: string; menu_item_id: string; is_active: boolean; lines: RecipeLine[];
+export type MovementLedgerReport = {
+  store_id: string; date_from: string; date_to: string; rows: MovementLedgerRow[];
 };
-
-export type Store = {
-  id: string; property_id: string; name: string; allow_negative_stock: boolean;
+export type ConsumptionRow = {
+  stock_item_id: string; stock_item_name: string; unit: string;
+  consumed: string; unit_cost: string; consumed_value: string;
 };
-
-export type TransferResult = {
-  out_movement_id: string;
-  in_movement_id: string;
+export type ConsumptionReport = {
+  store_id: string; date_from: string; date_to: string;
+  rows: ConsumptionRow[]; total_value: string;
 };
-
-export type MovementType =
-  | "receipt" | "issue" | "transfer_out" | "transfer_in"
-  | "adjustment" | "sale_deduction" | "return_to_supplier"
-  | "wastage" | "stocktake_variance";
-
-export type StockCountLine = {
-  id: string; stock_item_id: string;
-  system_quantity: string; counted_quantity: string;
-  variance: string; unit_cost: string;
+export type SlowMovingRow = {
+  stock_item_id: string; stock_item_name: string; unit: string;
+  quantity: string; unit_cost: string; value: string;
 };
-export type StockCount = {
-  id: string; store_id: string; counted_by: string;
-  counted_at: string; status: string; notes: string | null;
-  lines: StockCountLine[];
+export type SlowMovingReport = { store_id: string; days: number; rows: SlowMovingRow[] };
+export type VarianceRow = {
+  count_id: string; counted_at: string; stock_item_id: string;
+  stock_item_name: string; system_quantity: string;
+  counted_quantity: string; variance: string; variance_value: string;
 };
+export type VarianceReport = { store_id: string; rows: VarianceRow[]; total_variance_value: string };
 export type ValuationRow = {
   stock_item_id: string; stock_item_name: string; unit: string;
   quantity: string; unit_cost: string; total_value: string;
 };
-export type ValuationReport = {
-  store_id: string; rows: ValuationRow[]; total_value: string;
-};
+export type ValuationReport = { store_id: string; rows: ValuationRow[]; total_value: string };
 export type LowStockRow = {
   stock_item_id: string; stock_item_name: string; unit: string;
   balance: string; reorder_level: string; shortage: string;
 };
-
-export type ReservationStatus =
-  | "pending" | "confirmed" | "checked_in" | "checked_out"
-  | "cancelled" | "no_show";
-
-export type FolioEntry = {
-  id: string;
-  entry_type: "charge" | "payment";
-  description: string;
-  amount: string;
-  reference: string | null;
-  reference_type: string | null;
-  reference_id: string | null;
-  posted_at: string;
-};
-
-export type Folio = {
-  id: string;
-  reservation_id: string;
-  guest_id: string;
-  status: "open" | "closed";
-  balance: string;
-  opened_at: string;
-  closed_at: string | null;
-  entries: FolioEntry[];
-};
-
-// Extend existing Reservation type:
-export type Reservation = {
-  id: string; guest_id: string; status: ReservationStatus;
-  check_in_date: string; check_out_date: string; total_amount: string;
-  deposit_amount: string; cancellation_fee: string;
-  checked_in_at: string | null; checked_out_at: string | null;
-  rooms: ReservationRoom[];
-};
+export type TransferResult = { out_movement_id: string; in_movement_id: string };

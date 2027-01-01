@@ -424,3 +424,24 @@ async def post_payment(
     await db.commit()
     await db.refresh(folio)
     return folio
+
+async def _cascade_room_status(db, reservation, old_status, new_status):
+    room_ids = [rr.room_id for rr in reservation.rooms]
+    if not room_ids:
+        return
+
+    rooms = (
+        await db.execute(select(Room).where(Room.id.in_(room_ids)))
+    ).scalars().all()
+
+    if new_status == "checked_in":
+        for room in rooms:
+            room.status = "occupied"
+            room.housekeeping_status = "occupied"  # or leave as "clean" — see note
+    elif new_status == "checked_out":
+        for room in rooms:
+            room.status = "available"
+            room.housekeeping_status = "dirty"   # triggers housekeeping
+    elif new_status in ("cancelled", "no_show"):
+        for room in rooms:
+            room.status = "available"
