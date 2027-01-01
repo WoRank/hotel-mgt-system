@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import write_audit
 from app.core.errors import DomainError
 from app.models.folio import FolioEntry
-from app.models.pos import CashierShift, PosPayment
+from app.models.pos import CashierShift, PosOrder, PosPayment
 
 
 # ---------- Helpers ----------
@@ -46,7 +46,6 @@ async def get_current_shift(
 # ---------- Open / close ----------
 
 async def open_shift(db: AsyncSession, payload, *, actor) -> CashierShift:
-    # Block only if THIS cashier already has an open shift at this outlet
     existing = await get_current_shift(db, payload.outlet_id, actor.id)
     if existing:
         raise DomainError(
@@ -87,6 +86,24 @@ async def close_shift(
     shift = await get_shift(db, shift_id)
     if shift.closed_at is not None:
         raise DomainError("Shift is already closed", status_code=409)
+
+    # Block if there are unsettled orders on this shift
+    unsettled = (
+        await db.execute(
+            select(PosOrder.id)
+            .where(
+                PosOrder.shift_id == shift.id,
+                PosOrder.status.in_(["open", "confirmed"]),
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if unsettled:
+        raise DomainError(
+            "Cannot close shift: there are unpaid orders on this shift. "
+            "Confirm and pay, or void them first.",
+            status_code=409,
+        )
 
     expected_cash = await _expected_cash(db, shift)
     over_short = Decimal(payload.closing_count) - expected_cash

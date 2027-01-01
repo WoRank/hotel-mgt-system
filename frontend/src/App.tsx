@@ -6,8 +6,8 @@ import { RoomsPage } from "./features/rooms/RoomsPage";
 import { GuestsPage } from "./features/guests/GuestsPage";
 import { ReservationsPage } from "./features/reservations/ReservationsPage";
 import { NewReservationPage } from "./features/reservations/NewReservationPage";
-import { PosPage } from "./features/pos/PosPage";
 import { MenuPage } from "./features/pos/MenuPage";
+import { PosPage } from "./features/pos/PosPage";
 import { InventoryPage } from "./features/inventory/InventoryPage";
 import { ProcurementPage } from "./features/procurement/ProcurementPage";
 import { StoresPage } from "./features/stores/StoresPage";
@@ -22,20 +22,38 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+      <Route
+        element={
+          <ProtectedRoute>
+            <Layout />
+          </ProtectedRoute>
+        }
+      >
         <Route path="/" element={<Navigate to="/reservations" replace />} />
         <Route path="/rooms" element={<RoomsPage propertyId={PROPERTY_ID} />} />
         <Route path="/guests" element={<GuestsPage propertyId={PROPERTY_ID} />} />
         <Route path="/reservations" element={<ReservationsPage />} />
-        <Route path="/reservations/new" element={<NewReservationPage propertyId={PROPERTY_ID} />} />
-        <Route path="/housekeeping" element={<HousekeepingPage propertyId={PROPERTY_ID} />} />
+        <Route
+          path="/reservations/new"
+          element={<NewReservationPage propertyId={PROPERTY_ID} />}
+        />
+        <Route
+          path="/housekeeping"
+          element={<HousekeepingPage propertyId={PROPERTY_ID} />}
+        />
         <Route path="/stores" element={<StoresPage propertyId={PROPERTY_ID} />} />
-        <Route path="/pos" element={<PosPage outletId={OUTLET_ID} />} />
+        <Route
+          path="/pos"
+          element={<PosPage outletId={OUTLET_ID} storeId={STORE_ID} />}
+        />
         <Route
           path="/pos/menu"
           element={<MenuPage outletId={OUTLET_ID} propertyId={PROPERTY_ID} />}
         />
-        <Route path="/inventory" element={<InventoryPage propertyId={PROPERTY_ID} />} />
+        <Route
+          path="/inventory"
+          element={<InventoryPage propertyId={PROPERTY_ID} />}
+        />
         <Route
           path="/procurement"
           element={<ProcurementPage propertyId={PROPERTY_ID} storeId={STORE_ID} />}

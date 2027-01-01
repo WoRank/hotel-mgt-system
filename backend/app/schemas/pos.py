@@ -1,8 +1,12 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+PaymentMethod = Literal["cash", "card", "mobile_money"]
 
 
 class MenuCategoryRead(BaseModel):
@@ -50,7 +54,7 @@ class OrderLineRead(BaseModel):
 
 
 class PaymentCreate(BaseModel):
-    method: str
+    method: PaymentMethod
     amount: Decimal = Field(gt=0)
     reference: str | None = None
 
@@ -83,17 +87,3 @@ class OrderRead(BaseModel):
     confirmed_at: datetime | None
     lines: list[OrderLineRead] = []
     payments: list[PaymentRead] = []
-
-class MenuCategoryCreate(BaseModel):
-    outlet_id: uuid.UUID
-    name: str
-    sort_order: int = 0
-
-
-class MenuItemCreate(BaseModel):
-    outlet_id: uuid.UUID
-    category_id: uuid.UUID | None = None
-    name: str
-    price: Decimal = Field(ge=0)
-    is_active: bool = True
-    available_for_room_service: bool = False
