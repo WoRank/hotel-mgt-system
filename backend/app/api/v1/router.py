@@ -17,6 +17,7 @@ from app.api.v1 import (
     users,
     accounting,
     reports,
+    dashboard,
 )
 
 api_router = APIRouter(prefix="/api/v1")
@@ -36,3 +37,4 @@ api_router.include_router(procurement.router)
 api_router.include_router(housekeeping.router)
 api_router.include_router(accounting.router)
 api_router.include_router(reports.router)
+api_router.include_router(dashboard.router)
