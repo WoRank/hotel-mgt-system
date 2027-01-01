@@ -4,7 +4,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.db.base import Base
 from app.db.session import get_db
-from app.main import app
 
 TEST_DB_URL = "postgresql+asyncpg://hms:hms@localhost:5432/hms_test"
 

@@ -1,86 +1,157 @@
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, apiErrorMessage } from "../../lib/api";
-import type { Guest, Room } from "../../types/api";
+import type { Guest, Room, Reservation } from "../../types/api";
 import { Button, ErrorText, Input, Label } from "../../components/ui";
 
-const PROPERTY_ID = "00000000-0000-0000-0000-000000000001";
+type RoomLine = { room_id: string; rate: string };
 
-export function NewReservationPage() {
+export function NewReservationPage({ propertyId }: { propertyId: string }) {
+  const qc = useQueryClient();
   const nav = useNavigate();
-  const [guestId, setGuestId] = useState("");
-  const [roomId, setRoomId] = useState("");
-  const [checkIn, setCheckIn] = useState("");
-  const [checkOut, setCheckOut] = useState("");
-  const [rate, setRate] = useState("500.00");
-  const [error, setError] = useState<string | null>(null);
+  const [err, setErr] = useState("");
 
   const guests = useQuery({
-    queryKey: ["guests"],
-    queryFn: async () => (await api.get<Guest[]>("/api/v1/guests")).data,
-  });
-  const rooms = useQuery({
-    queryKey: ["rooms"],
-    queryFn: async () => (await api.get<Room[]>("/api/v1/rooms")).data,
+    queryKey: ["guests", propertyId],
+    queryFn: async () =>
+      (await api.get<Guest[]>("/api/v1/guests", {
+        params: { property_id: propertyId },
+      })).data,
   });
 
-  const create = useMutation({
-    mutationFn: async () =>
-      (await api.post("/api/v1/reservations", {
-        property_id: PROPERTY_ID,
-        guest_id: guestId,
-        check_in_date: checkIn,
-        check_out_date: checkOut,
-        rooms: [{ room_id: roomId, rate }],
+  const rooms = useQuery({
+    queryKey: ["rooms", propertyId],
+    queryFn: async () =>
+      (await api.get<Room[]>("/api/v1/rooms", {
+        params: { property_id: propertyId },
       })).data,
-    onSuccess: () => nav("/reservations"),
-    onError: (e) => setError(apiErrorMessage(e)),
   });
+
+  const [form, setForm] = useState({
+    guest_id: "",
+    check_in_date: "",
+    check_out_date: "",
+    rooms: [] as RoomLine[],
+  });
+
+  function addRoomLine() {
+    setForm((f) => ({
+      ...f,
+      rooms: [...f.rooms, { room_id: "", rate: "" }],
+    }));
+  }
+
+  function setRoomLine(i: number, patch: Partial<RoomLine>) {
+    setForm((f) => ({
+      ...f,
+      rooms: f.rooms.map((r, idx) => (idx === i ? { ...r, ...patch } : r)),
+    }));
+  }
+
+  function removeRoomLine(i: number) {
+    setForm((f) => ({ ...f, rooms: f.rooms.filter((_, idx) => idx !== i) }));
+  }
+
+  const createReservation = useMutation({
+    mutationFn: async () =>
+      (await api.post<Reservation>("/api/v1/reservations", {
+        property_id: propertyId,
+        guest_id: form.guest_id,
+        check_in_date: form.check_in_date,
+        check_out_date: form.check_out_date,
+        rooms: form.rooms,
+      })).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["reservations"] });
+      nav("/reservations");
+    },
+    onError: (e) => setErr(apiErrorMessage(e)),
+  });
+
+  function submit() {
+    if (!form.guest_id || !form.check_in_date || !form.check_out_date || form.rooms.length === 0) {
+      setErr("Guest, dates, and at least one room are required");
+      return;
+    }
+    createReservation.mutate();
+  }
 
   return (
-    <div className="max-w-xl">
+    <div>
       <h1 className="text-2xl font-semibold mb-4">New reservation</h1>
-      <div className="space-y-4 bg-white p-6 rounded shadow">
-        <div>
-          <Label>Guest</Label>
-          <select
-            className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
-            value={guestId}
-            onChange={(e) => setGuestId(e.target.value)}
-          >
-            <option value="">Select a guest…</option>
-            {guests.data?.map((g) => (
-              <option key={g.id} value={g.id}>{g.full_name}</option>
-            ))}
-          </select>
+
+      {err && <ErrorText>{err}</ErrorText>}
+
+      <div className="bg-white rounded shadow p-4 mb-6">
+        <div className="grid grid-cols-3 gap-3">
+          <div>
+            <Label>Guest</Label>
+            <select
+              value={form.guest_id}
+              onChange={(e) => setForm({ ...form, guest_id: e.target.value })}
+              className="w-full border rounded px-2 py-1 text-sm">
+              <option value="">Select guest…</option>
+              {guests.isLoading && <option disabled>Loading guests…</option>}
+              {guests.data?.map((g) => (
+                <option key={g.id} value={g.id}>{g.full_name}</option>
+              ))}
+            </select>
+            {guests.data?.length === 0 && (
+              <p className="text-xs text-slate-500 mt-1">No guests yet — add one from the Guests page.</p>
+            )}
+          </div>
+
+          <div>
+            <Label>Check-in</Label>
+            <Input type="date" value={form.check_in_date}
+              onChange={(e) => setForm({ ...form, check_in_date: e.target.value })} />
+          </div>
+
+          <div>
+            <Label>Check-out</Label>
+            <Input type="date" value={form.check_out_date}
+              onChange={(e) => setForm({ ...form, check_out_date: e.target.value })} />
+          </div>
         </div>
-        <div>
-          <Label>Room</Label>
-          <select
-            className="w-full border border-slate-300 rounded px-3 py-2 text-sm"
-            value={roomId}
-            onChange={(e) => setRoomId(e.target.value)}
-          >
-            <option value="">Select a room…</option>
-            {rooms.data?.map((r) => (
-              <option key={r.id} value={r.id}>Room {r.number}</option>
-            ))}
-          </select>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div><Label>Check-in</Label><Input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></div>
-          <div><Label>Check-out</Label><Input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></div>
-        </div>
-        <div><Label>Rate (GHS)</Label><Input value={rate} onChange={(e) => setRate(e.target.value)} /></div>
-        {error && <ErrorText>{error}</ErrorText>}
-        <Button
-          onClick={() => create.mutate()}
-          disabled={!guestId || !roomId || !checkIn || !checkOut || create.isPending}
-        >
-          {create.isPending ? "Creating…" : "Create reservation"}
-        </Button>
       </div>
+
+      <div className="bg-white rounded shadow p-4 mb-6">
+        <div className="flex justify-between items-center mb-2">
+          <h2 className="font-medium">Rooms</h2>
+          <Button onClick={addRoomLine}>+ Add room</Button>
+        </div>
+        {form.rooms.length === 0 && (
+          <p className="text-sm text-slate-500">No rooms yet. Click "Add room".</p>
+        )}
+        {form.rooms.map((r, i) => (
+          <div key={i} className="grid grid-cols-3 gap-2 mb-2 items-center">
+            <select
+              value={r.room_id}
+              onChange={(e) => setRoomLine(i, { room_id: e.target.value })}
+              className="border rounded px-2 py-1 text-sm">
+              <option value="">Select room…</option>
+              {rooms.isLoading && <option disabled>Loading rooms…</option>}
+              {rooms.data?.map((room) => (
+                <option key={room.id} value={room.id}>
+                  {room.number} — {room.status}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number" step="0.01" placeholder="Rate"
+              value={r.rate}
+              onChange={(e) => setRoomLine(i, { rate: e.target.value })}
+              className="border rounded px-2 py-1 text-sm" />
+            <button onClick={() => removeRoomLine(i)}
+              className="text-sm text-red-600 hover:underline text-left">Remove</button>
+          </div>
+        ))}
+      </div>
+
+      <Button onClick={submit} disabled={createReservation.isPending}>
+        {createReservation.isPending ? "Creating…" : "Create reservation"}
+      </Button>
     </div>
   );
 }

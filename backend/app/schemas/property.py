@@ -1,37 +1,51 @@
 import uuid
-from datetime import date
 from decimal import Decimal
-from pydantic import BaseModel
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class RoomTypeCreate(BaseModel):
+# ---- Property ----
+
+class PropertyRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    currency: str
+
+
+# ---- RoomType ----
+
+class RoomTypeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
     property_id: uuid.UUID
     name: str
     base_rate: Decimal
-    capacity: int = 2
+    capacity: int
 
+
+# ---- Room ----
 
 class RoomCreate(BaseModel):
     property_id: uuid.UUID
     room_type_id: uuid.UUID
-    number: str
+    number: str = Field(min_length=1, max_length=20)
+    status: str = "available"
+    housekeeping_status: str = "clean"
+
+
+class RoomUpdate(BaseModel):
+    number: str | None = Field(default=None, min_length=1, max_length=20)
+    room_type_id: uuid.UUID | None = None
+    status: str | None = None
+    housekeeping_status: str | None = None
 
 
 class RoomRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
+    property_id: uuid.UUID
+    room_type_id: uuid.UUID
     number: str
     status: str
-    room_type_id: uuid.UUID
     housekeeping_status: str
-    model_config = {"from_attributes": True}
-
-
-class TaxRuleCreate(BaseModel):
-    property_id: uuid.UUID
-    name: str
-    rate: Decimal
-    applies_to: str = "all"
-    effective_from: date
-    effective_to: date | None = None
-    is_compound: bool = False
-    sort_order: int = 0

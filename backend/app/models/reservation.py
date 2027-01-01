@@ -18,7 +18,6 @@ class Reservation(Base):
     check_in_date = mapped_column(Date, nullable=False)
     check_out_date = mapped_column(Date, nullable=False)
 
-    # Lifecycle status: pending | confirmed | checked_in | checked_out | cancelled | no_show
     status = mapped_column(String(20), nullable=False, default="pending")
 
     total_amount = mapped_column(Numeric(12, 2), nullable=False, default=0)
@@ -39,6 +38,7 @@ class Reservation(Base):
         default=lambda: datetime.now(timezone.utc),
     )
 
+    # Relationships
     rooms = relationship(
         "ReservationRoom", back_populates="reservation",
         cascade="all, delete-orphan",
@@ -47,6 +47,7 @@ class Reservation(Base):
         "Folio", back_populates="reservation",
         uselist=False, cascade="all, delete-orphan",
     )
+    guest = relationship("Guest", back_populates="reservations")
 
 
 class ReservationRoom(Base):
