@@ -8,7 +8,32 @@ export type Room = {
   room_type_id: string;
 };
 
-export type Guest = { id: string; full_name: string; email: string | null; phone: string | null };
+export type Guest = {
+  id: string;
+  property_id: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  id_type: string | null;
+  id_number: string | null;
+  nationality: string | null;
+  date_of_birth: string | null;
+  address: string | null;
+  preferences: string | null;
+  is_blacklisted: boolean;
+  blacklist_reason: string | null;
+  last_stay_at: string | null;
+  total_stays: number;
+  anonymised_at: string | null;
+};
+
+export type GuestStaySummary = {
+  reservation_id: string;
+  check_in_date: string;
+  check_out_date: string;
+  status: string;
+  total_amount: string;
+};
 
 export type ReservationRoom = { room_id: string; rate: string };
 

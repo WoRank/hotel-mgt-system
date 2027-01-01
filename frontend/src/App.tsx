@@ -24,9 +24,9 @@ export default function App() {
       <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route path="/" element={<Navigate to="/reservations" replace />} />
         <Route path="/rooms" element={<RoomsPage propertyId={PROPERTY_ID} />} />
-        <Route path="/guests" element={<GuestsPage />} />
+        <Route path="/guests" element={<GuestsPage propertyId={PROPERTY_ID} />} />
         <Route path="/reservations" element={<ReservationsPage />} />
-        <Route path="/reservations/new" element={<NewReservationPage />} />
+        <Route path="/reservations/new" element={<NewReservationPage propertyId={PROPERTY_ID} />} />
         <Route path="/housekeeping" element={<HousekeepingPage propertyId={PROPERTY_ID} />} />
         <Route path="/stores" element={<StoresPage propertyId={PROPERTY_ID} />} />
         <Route path="/pos" element={<PosPage outletId={OUTLET_ID} />} />
