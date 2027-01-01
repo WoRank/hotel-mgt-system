@@ -182,3 +182,74 @@ class LowStockRow(BaseModel):
     balance: Decimal
     reorder_level: Decimal
     shortage: Decimal
+
+class ConsumptionRow(BaseModel):
+    stock_item_id: uuid.UUID
+    stock_item_name: str
+    unit: str
+    opening_quantity: Decimal
+    received_quantity: Decimal
+    consumed_quantity: Decimal
+    closing_quantity: Decimal
+
+
+class ConsumptionReport(BaseModel):
+    store_id: uuid.UUID
+    from_date: datetime
+    to_date: datetime
+    rows: list[ConsumptionRow]
+    total_consumed_value: Decimal | None = None
+
+
+class MovementLedgerRow(BaseModel):
+    created_at: datetime
+    movement_type: str
+    stock_item_id: uuid.UUID
+    stock_item_name: str
+    store_id: uuid.UUID
+    store_name: str
+    quantity: Decimal
+    reason: str | None
+    reference_type: str | None
+    reference_id: uuid.UUID | None
+    created_by: uuid.UUID
+
+
+class MovementLedgerReport(BaseModel):
+    store_id: uuid.UUID | None = None
+    stock_item_id: uuid.UUID | None = None
+    from_date: datetime
+    to_date: datetime
+    rows: list[MovementLedgerRow]
+
+class SlowMovingRow(BaseModel):
+    stock_item_id: uuid.UUID
+    stock_item_name: str
+    unit: str
+    balance: Decimal
+    last_movement_at: datetime | None
+    days_since_last_movement: int | None
+
+
+class SlowMovingReport(BaseModel):
+    store_id: uuid.UUID
+    threshold_days: int
+    rows: list[SlowMovingRow]
+
+
+class VarianceRow(BaseModel):
+    stock_item_id: uuid.UUID
+    stock_item_name: str
+    unit: str
+    system_quantity: Decimal
+    counted_quantity: Decimal
+    variance: Decimal
+    unit_cost: Decimal
+    variance_value: Decimal
+
+
+class VarianceReport(BaseModel):
+    store_id: uuid.UUID
+    stock_count_id: uuid.UUID | None = None
+    rows: list[VarianceRow]
+    total_variance_value: Decimal

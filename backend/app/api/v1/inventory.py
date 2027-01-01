@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -10,17 +10,28 @@ from sqlalchemy.orm import selectinload
 from app.core.permissions import require
 from app.db.session import get_db
 from app.models.inventory import (
-    Recipe, RecipeLine, StockBalance, StockCount, StockCountLine,
-    StockItem, StockMovement,
+    Recipe,
+    RecipeLine,
+    StockBalance,
+    StockCount,
+    StockCountLine,
+    StockItem,
+    StockMovement,
 )
 from app.schemas.inventory import (
     BalanceRead,
+    ConsumptionReport,
+    ConsumptionRow,
     LowStockRow,
     MovementCreate,
+    MovementLedgerReport,
+    MovementLedgerRow,
     MovementRead,
     RecipeCreate,
     RecipeRead,
     ReturnCreate,
+    SlowMovingReport,
+    SlowMovingRow,
     StockCountCreate,
     StockCountRead,
     StockItemCreate,
@@ -30,6 +41,8 @@ from app.schemas.inventory import (
     TransferRead,
     ValuationReport,
     ValuationRow,
+    VarianceReport,
+    VarianceRow,
 )
 from app.services import inventory_service
 
@@ -58,7 +71,9 @@ async def get_stock_item(
     db: AsyncSession = Depends(get_db),
     _=Depends(require("inventory", "read")),
 ):
-    item = (await db.execute(select(StockItem).where(StockItem.id == item_id))).scalar_one_or_none()
+    item = (
+        await db.execute(select(StockItem).where(StockItem.id == item_id))
+    ).scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=404, detail="Stock item not found")
     return item
@@ -75,6 +90,7 @@ async def create_stock_item(
             raise HTTPException(status_code=422, detail="bottle_size_ml required for bar items")
         if not payload.pour_size_ml:
             raise HTTPException(status_code=422, detail="pour_size_ml required for bar items")
+
     item = StockItem(**payload.model_dump())
     db.add(item)
     await db.commit()
@@ -89,7 +105,9 @@ async def update_stock_item(
     db: AsyncSession = Depends(get_db),
     _=Depends(require("inventory", "manage")),
 ):
-    item = (await db.execute(select(StockItem).where(StockItem.id == item_id))).scalar_one_or_none()
+    item = (
+        await db.execute(select(StockItem).where(StockItem.id == item_id))
+    ).scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=404, detail="Stock item not found")
 
@@ -107,13 +125,16 @@ async def update_stock_item(
     await db.refresh(item)
     return item
 
+
 @router.delete("/stock-items/{item_id}", status_code=204)
 async def deactivate_stock_item(
     item_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     _=Depends(require("inventory", "manage")),
 ):
-    item = (await db.execute(select(StockItem).where(StockItem.id == item_id))).scalar_one_or_none()
+    item = (
+        await db.execute(select(StockItem).where(StockItem.id == item_id))
+    ).scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=404, detail="Stock item not found")
     item.is_active = False
@@ -233,34 +254,19 @@ async def valuation_report(
     db: AsyncSession = Depends(get_db),
     _=Depends(require("inventory", "read")),
 ):
-    """Stock valuation at average unit cost from receipt movements (latest receipt cost)."""
-    balances = (await db.execute(
-        select(StockBalance).where(StockBalance.store_id == store_id)
-    )).scalars().all()
+    balances = (
+        await db.execute(select(StockBalance).where(StockBalance.store_id == store_id))
+    ).scalars().all()
 
     rows: list[ValuationRow] = []
     total = Decimal("0")
     for b in balances:
-        item = (await db.execute(
-            select(StockItem).where(StockItem.id == b.stock_item_id)
-        )).scalar_one_or_none()
+        item = (
+            await db.execute(select(StockItem).where(StockItem.id == b.stock_item_id))
+        ).scalar_one_or_none()
         if not item:
             continue
-        # latest receipt unit cost — fallback 0 if no receipts
-        last_receipt = (await db.execute(
-            select(StockMovement)
-            .where(
-                StockMovement.store_id == store_id,
-                StockMovement.stock_item_id == b.stock_item_id,
-                StockMovement.movement_type.in_(["receipt", "transfer_in"]),
-            )
-            .order_by(StockMovement.created_at.desc())
-            .limit(1)
-        )).scalar_one_or_none()
-        unit_cost = Decimal("0")
-        if last_receipt is not None and last_receipt.quantity > 0:
-            # approximation — if receipts carry cost in reason/reference later, replace here
-            unit_cost = Decimal("0")
+        unit_cost = await inventory_service.latest_unit_cost(db, store_id, item.id)
         value = b.quantity * unit_cost
         rows.append(ValuationRow(
             stock_item_id=b.stock_item_id,
@@ -280,15 +286,14 @@ async def low_stock_report(
     db: AsyncSession = Depends(get_db),
     _=Depends(require("inventory", "read")),
 ):
-    """Items where balance <= reorder_level."""
-    balances = (await db.execute(
-        select(StockBalance).where(StockBalance.store_id == store_id)
-    )).scalars().all()
+    balances = (
+        await db.execute(select(StockBalance).where(StockBalance.store_id == store_id))
+    ).scalars().all()
     out: list[LowStockRow] = []
     for b in balances:
-        item = (await db.execute(
-            select(StockItem).where(StockItem.id == b.stock_item_id)
-        )).scalar_one_or_none()
+        item = (
+            await db.execute(select(StockItem).where(StockItem.id == b.stock_item_id))
+        ).scalar_one_or_none()
         if item and b.quantity <= item.reorder_level:
             out.append(LowStockRow(
                 stock_item_id=item.id,
@@ -335,15 +340,20 @@ async def create_stock_count(
     await db.flush()
 
     for line in payload.lines:
-        # current system balance
-        bal = (await db.execute(
-            select(StockBalance).where(
-                StockBalance.store_id == payload.store_id,
-                StockBalance.stock_item_id == line.stock_item_id,
+        bal = (
+            await db.execute(
+                select(StockBalance).where(
+                    StockBalance.store_id == payload.store_id,
+                    StockBalance.stock_item_id == line.stock_item_id,
+                )
             )
-        )).scalar_one_or_none()
+        ).scalar_one_or_none()
         system_qty = bal.quantity if bal else Decimal("0")
         variance = line.counted_quantity - system_qty
+
+        unit_cost = await inventory_service.latest_unit_cost(
+            db, payload.store_id, line.stock_item_id
+        )
 
         db.add(StockCountLine(
             count_id=count.id,
@@ -351,10 +361,9 @@ async def create_stock_count(
             system_quantity=system_qty,
             counted_quantity=line.counted_quantity,
             variance=variance,
-            unit_cost=Decimal("0"),
+            unit_cost=unit_cost,
         ))
 
-        # Post the variance as a stock movement so the balance reconciles
         if variance != 0:
             await inventory_service.apply_movement(
                 db,
@@ -370,7 +379,8 @@ async def create_stock_count(
 
     await db.commit()
     stmt = (
-        select(StockCount).options(selectinload(StockCount.lines))
+        select(StockCount)
+        .options(selectinload(StockCount.lines))
         .where(StockCount.id == count.id)
     )
     return (await db.execute(stmt)).scalar_one()
@@ -422,3 +432,132 @@ async def create_recipe(
         .where(Recipe.id == recipe.id)
     )
     return (await db.execute(stmt)).scalar_one()
+
+
+# ---------- Inventory reports ----------
+
+@router.get("/reports/ledger", response_model=MovementLedgerReport)
+async def ledger_report(
+    store_id: uuid.UUID,
+    date_from: datetime,
+    date_to: datetime,
+    stock_item_id: uuid.UUID | None = None,
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require("inventory", "read")),
+):
+    movements = await inventory_service.period_ledger(
+        db,
+        store_id=store_id,
+        date_from=date_from,
+        date_to=date_to,
+        stock_item_id=stock_item_id,
+    )
+    rows = [MovementLedgerRow.model_validate(m) for m in movements]
+    return MovementLedgerReport(
+        store_id=store_id, date_from=date_from, date_to=date_to, rows=rows,
+    )
+
+
+@router.get("/reports/consumption", response_model=ConsumptionReport)
+async def consumption_report(
+    store_id: uuid.UUID,
+    days: int = Query(default=30, ge=1, le=365),
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require("inventory", "read")),
+):
+    date_to = datetime.now(timezone.utc)
+    date_from = date_to - timedelta(days=days)
+    raw = await inventory_service.consumption_for_period(
+        db, store_id=store_id, date_from=date_from, date_to=date_to
+    )
+    rows: list[ConsumptionRow] = []
+    total = Decimal("0")
+    for r in raw:
+        item = (
+            await db.execute(select(StockItem).where(StockItem.id == r["stock_item_id"]))
+        ).scalar_one_or_none()
+        if not item:
+            continue
+        unit_cost = await inventory_service.latest_unit_cost(db, store_id, item.id)
+        value = r["consumed"] * unit_cost
+        rows.append(ConsumptionRow(
+            stock_item_id=item.id,
+            stock_item_name=item.name,
+            unit=item.unit,
+            consumed=r["consumed"],
+            unit_cost=unit_cost,
+            consumed_value=value,
+        ))
+        total += value
+    return ConsumptionReport(
+        store_id=store_id, date_from=date_from, date_to=date_to,
+        rows=rows, total_value=total,
+    )
+
+
+@router.get("/reports/slow-moving", response_model=SlowMovingReport)
+async def slow_moving_report(
+    store_id: uuid.UUID,
+    days: int = Query(default=90, ge=1, le=365),
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require("inventory", "read")),
+):
+    raw = await inventory_service.slow_moving(db, store_id=store_id, days=days)
+    rows: list[SlowMovingRow] = []
+    for r in raw:
+        item = (
+            await db.execute(select(StockItem).where(StockItem.id == r["stock_item_id"]))
+        ).scalar_one_or_none()
+        if not item:
+            continue
+        unit_cost = await inventory_service.latest_unit_cost(db, store_id, item.id)
+        rows.append(SlowMovingRow(
+            stock_item_id=item.id,
+            stock_item_name=item.name,
+            unit=item.unit,
+            quantity=r["quantity"],
+            unit_cost=unit_cost,
+            value=r["quantity"] * unit_cost,
+        ))
+    return SlowMovingReport(store_id=store_id, days=days, rows=rows)
+
+
+@router.get("/reports/variance", response_model=VarianceReport)
+async def variance_report(
+    store_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require("inventory", "read")),
+):
+    counts = (
+        await db.execute(
+            select(StockCount)
+            .options(selectinload(StockCount.lines))
+            .where(StockCount.store_id == store_id)
+            .order_by(StockCount.counted_at.desc())
+        )
+    ).scalars().all()
+    rows: list[VarianceRow] = []
+    total = Decimal("0")
+    for c in counts:
+        for line in c.lines:
+            if line.variance == 0:
+                continue
+            item = (
+                await db.execute(select(StockItem).where(StockItem.id == line.stock_item_id))
+            ).scalar_one_or_none()
+            if not item:
+                continue
+            unit_cost = line.unit_cost or Decimal("0")
+            vvalue = line.variance * unit_cost
+            rows.append(VarianceRow(
+                count_id=c.id,
+                counted_at=c.counted_at,
+                stock_item_id=line.stock_item_id,
+                stock_item_name=item.name,
+                system_quantity=line.system_quantity,
+                counted_quantity=line.counted_quantity,
+                variance=line.variance,
+                variance_value=vvalue,
+            ))
+            total += vvalue
+    return VarianceReport(store_id=store_id, rows=rows, total_variance_value=total)
