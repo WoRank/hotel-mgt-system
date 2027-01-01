@@ -10,6 +10,7 @@ import { PosPage } from "./features/pos/PosPage";
 import { MenuPage } from "./features/pos/MenuPage";
 import { InventoryPage } from "./features/inventory/InventoryPage";
 import { ProcurementPage } from "./features/procurement/ProcurementPage";
+import { StoresPage } from "./features/stores/StoresPage";
 
 const PROPERTY_ID = "00000000-0000-0000-0000-000000000001";
 const OUTLET_ID = "c027931b-3899-4b4f-ad4e-408fe6399720";
@@ -25,15 +26,13 @@ export default function App() {
         <Route path="/guests" element={<GuestsPage />} />
         <Route path="/reservations" element={<ReservationsPage />} />
         <Route path="/reservations/new" element={<NewReservationPage />} />
+        <Route path="/stores" element={<StoresPage propertyId={PROPERTY_ID} />} />
         <Route path="/pos" element={<PosPage outletId={OUTLET_ID} />} />
         <Route
           path="/pos/menu"
           element={<MenuPage outletId={OUTLET_ID} propertyId={PROPERTY_ID} />}
         />
-        <Route
-          path="/inventory"
-          element={<InventoryPage propertyId={PROPERTY_ID} storeId={STORE_ID} />}
-        />
+        <Route path="/inventory" element={<InventoryPage propertyId={PROPERTY_ID} />} />
         <Route
           path="/procurement"
           element={<ProcurementPage propertyId={PROPERTY_ID} storeId={STORE_ID} />}

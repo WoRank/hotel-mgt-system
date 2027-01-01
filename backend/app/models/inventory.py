@@ -47,6 +47,7 @@ class StockMovement(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     store_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stores.id"), nullable=False)
     stock_item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stock_items.id"), nullable=False)
+    unit_cost = mapped_column(Numeric(12, 2), nullable=True)
     movement_type: Mapped[str] = mapped_column(String(20), nullable=False)
     # receive | issue | transfer_out | transfer_in | adjustment | waste | sale_deduction
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
@@ -68,3 +69,27 @@ class StockBalance(Base):
     store_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stores.id"), primary_key=True)
     stock_item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stock_items.id"), primary_key=True)
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=Decimal("0"))
+
+class StockCount(Base):
+    __tablename__ = "stock_counts"
+    id = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    store_id = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), nullable=False)
+    counted_by = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    counted_at = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    status = mapped_column(String(20), nullable=False, default="draft")  # draft | posted
+    notes = mapped_column(Text, nullable=True)
+
+    lines = relationship("StockCountLine", back_populates="count", cascade="all, delete-orphan")
+
+
+class StockCountLine(Base):
+    __tablename__ = "stock_count_lines"
+    id = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    count_id = mapped_column(UUID(as_uuid=True), ForeignKey("stock_counts.id"), nullable=False)
+    stock_item_id = mapped_column(UUID(as_uuid=True), ForeignKey("stock_items.id"), nullable=False)
+    system_quantity = mapped_column(Numeric(12, 3), nullable=False)
+    counted_quantity = mapped_column(Numeric(12, 3), nullable=False)
+    variance = mapped_column(Numeric(12, 3), nullable=False)  # counted - system
+    unit_cost = mapped_column(Numeric(12, 2), nullable=False, default=0)  # valuation at count time
+
+    count = relationship("StockCount", back_populates="lines")

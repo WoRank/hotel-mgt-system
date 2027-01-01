@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import String, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import mapped_column
 
 from app.api.deps import get_current_user
 from app.core.audit import write_audit
@@ -59,3 +60,6 @@ async def create_tax_rule(
     await db.commit()
     await db.refresh(rule)
     return {"id": rule.id, "name": rule.name, "rate": rule.rate}
+# On Room model:
+housekeeping_status = mapped_column(String(20), nullable=False, default="clean")
+# clean | dirty | cleaning | inspected | occupied | out_of_order
