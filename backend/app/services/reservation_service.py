@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.core.audit import write_audit
 from app.core.errors import DomainError
 from app.models import Folio, FolioEntry, Room
+from app.models.guest import Guest
 from app.models.reservation import Reservation, ReservationRoom
 from app.schemas.reservation import ReservationCreate
 
@@ -29,12 +30,7 @@ VALID_TRANSITIONS = {
 # ---------- Internal helpers ----------
 
 async def get_reservation(db: AsyncSession, res_id: uuid.UUID) -> Reservation:
-    """Fetch a reservation with rooms + folio + entries eagerly loaded.
-
-    Eager loading is essential — the reservation object is passed to code
-    that accesses .folio and .rooms synchronously, and a lazy load would
-    trigger MissingGreenlet under async SQLAlchemy.
-    """
+    """Fetch a reservation with rooms + folio + entries eagerly loaded."""
     stmt = (
         select(Reservation)
         .options(
@@ -55,27 +51,27 @@ async def _cascade_room_status(
     old_status: str,
     new_status: str,
 ) -> None:
-    """Update room housekeeping status based on the reservation lifecycle."""
+    """Update the room's operational status (and housekeeping on checkout)."""
     room_ids = [rr.room_id for rr in reservation.rooms]
     if not room_ids:
         return
 
-    if new_status == "confirmed":
-        new_room_status = "reserved"
-    elif new_status == "checked_in":
-        new_room_status = "occupied"
-    elif new_status == "checked_out":
-        new_room_status = "dirty"           # triggers housekeeping
-    elif new_status in ("cancelled", "no_show"):
-        new_room_status = "available"
-    else:
-        return  # pending doesn't change room
-
     rooms = (
         await db.execute(select(Room).where(Room.id.in_(room_ids)))
     ).scalars().all()
+
     for room in rooms:
-        room.housekeeping_status = new_room_status
+        if new_status == "confirmed":
+            room.status = "reserved"
+        elif new_status == "checked_in":
+            room.status = "occupied"
+            # leave housekeeping_status untouched — it was verified clean/inspected
+            # before check-in; "occupied" is not a housekeeping state.
+        elif new_status == "checked_out":
+            room.status = "available"
+            room.housekeeping_status = "dirty"     # triggers housekeeping flow
+        elif new_status in ("cancelled", "no_show"):
+            room.status = "available"
 
 
 async def transition_status(
@@ -119,7 +115,7 @@ async def transition_status(
 async def _post_room_charge(
     db: AsyncSession, reservation: Reservation, *, actor
 ) -> None:
-    """Post the full stay's room charge to the reservation folio at check-in."""
+    """Post the full stay's room charge to the folio at check-in."""
     folio = reservation.folio
     if not folio:
         raise DomainError("Reservation folio not found", status_code=404)
@@ -129,7 +125,7 @@ async def _post_room_charge(
     )
     amount = reservation.total_amount
     if amount <= 0:
-        return  # nothing to charge
+        return
 
     entry = FolioEntry(
         folio_id=folio.id,
@@ -194,6 +190,18 @@ async def _post_cancellation_fee(
 async def create_reservation(
     db: AsyncSession, payload: ReservationCreate, *, actor
 ) -> Reservation:
+    # --- Guest checks (blacklist blocks booking, missing guest is 404) ---
+    guest = (
+        await db.execute(select(Guest).where(Guest.id == payload.guest_id))
+    ).scalar_one_or_none()
+    if not guest:
+        raise DomainError("Guest not found", status_code=404)
+    if guest.is_blacklisted:
+        raise DomainError(
+            f"Guest is blacklisted: {guest.blacklist_reason or 'no reason given'}",
+            status_code=409,
+        )
+
     nights = (payload.check_out_date - payload.check_in_date).days
     total = sum((r.rate for r in payload.rooms), Decimal("0")) * max(nights, 1)
 
@@ -313,6 +321,14 @@ async def check_out(
         folio.status = "closed"
         folio.closed_at = datetime.now(timezone.utc)
 
+    # Update guest stay history
+    guest = (
+        await db.execute(select(Guest).where(Guest.id == reservation.guest_id))
+    ).scalar_one_or_none()
+    if guest:
+        guest.last_stay_at = datetime.now(timezone.utc)
+        guest.total_stays = (guest.total_stays or 0) + 1
+
     await db.commit()
     return await get_reservation(db, reservation_id)
 
@@ -379,6 +395,7 @@ async def mark_no_show(
     await db.commit()
     return await get_reservation(db, reservation_id)
 
+
 async def post_payment(
     db: AsyncSession,
     folio_id: uuid.UUID,
@@ -424,24 +441,3 @@ async def post_payment(
     await db.commit()
     await db.refresh(folio)
     return folio
-
-async def _cascade_room_status(db, reservation, old_status, new_status):
-    room_ids = [rr.room_id for rr in reservation.rooms]
-    if not room_ids:
-        return
-
-    rooms = (
-        await db.execute(select(Room).where(Room.id.in_(room_ids)))
-    ).scalars().all()
-
-    if new_status == "checked_in":
-        for room in rooms:
-            room.status = "occupied"
-            room.housekeeping_status = "occupied"  # or leave as "clean" — see note
-    elif new_status == "checked_out":
-        for room in rooms:
-            room.status = "available"
-            room.housekeeping_status = "dirty"   # triggers housekeeping
-    elif new_status in ("cancelled", "no_show"):
-        for room in rooms:
-            room.status = "available"
