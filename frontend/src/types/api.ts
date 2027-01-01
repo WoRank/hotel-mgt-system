@@ -186,3 +186,39 @@ export type RoomType = {
   name: string;
   base_rate: string;
 };
+
+export type CashierShift = {
+  id: string;
+  outlet_id: string;
+  cashier_id: string;
+  opening_float: string;
+  closing_count: string | null;
+  over_short: string | null;
+  opened_at: string;
+  closed_at: string | null;
+  supervisor_id: string | null;
+};
+
+export type PaymentBreakdownRow = {
+  method: string;
+  count: number;
+  total: string;
+};
+
+export type ShiftSummary = {
+  shift_id: string;
+  outlet_id: string;
+  opened_at: string;
+  closed_at: string | null;
+  opening_float: string;
+  closing_count: string | null;
+  over_short: string | null;
+  pos_payments: PaymentBreakdownRow[];
+  folio_payments: PaymentBreakdownRow[];
+  pos_total: string;
+  folio_total: string;
+  expected_cash: string;
+  expected_total: string;
+  counted_cash: string | null;
+  cash_variance: string | null;
+};

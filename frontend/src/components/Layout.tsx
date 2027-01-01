@@ -33,6 +33,7 @@ export function Layout() {
     { to: "/housekeeping", label: "Housekeeping", show: can(role, "housekeeping", "read") },
     { to: "/pos", label: "POS", show: can(role, "pos", "sale") },
     { to: "/pos/menu", label: "Menu", show: can(role, "pos", "sale") },
+    { to: "/shifts", label: "Shifts", show: can(role, "pos", "sale") },
     { to: "/inventory", label: "Inventory", show: can(role, "inventory", "read") },
     { to: "/procurement", label: "Procurement", show: can(role, "procurement", "manage") },
     { to: "/stores", label: "Stores", show: can(role, "property", "manage") },

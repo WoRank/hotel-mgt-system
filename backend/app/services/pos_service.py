@@ -12,6 +12,7 @@ from app.core.errors import DomainError
 from app.models.inventory import Recipe, RecipeLine, StockBalance, StockMovement
 from app.models.pos import MenuItem, PosOrder, PosOrderLine, PosPayment
 from app.services import inventory_service
+from app.schemas import shift
 
 
 async def confirm_order(
@@ -93,12 +94,14 @@ async def get_order(db: AsyncSession, order_id: uuid.UUID) -> PosOrder:
 
 
 async def create_order(db: AsyncSession, payload, *, actor) -> PosOrder:
+    
     order = PosOrder(
         outlet_id=payload.outlet_id,
         order_type=payload.order_type,
         table_number=payload.table_number,
         room_id=payload.room_id,
         guest_id=payload.guest_id,
+        shift_id=shift.id if shift else None, 
         created_by=actor.id,
     )
     db.add(order)
