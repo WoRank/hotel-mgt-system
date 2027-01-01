@@ -21,13 +21,11 @@ VALID_TRANSITIONS = {
     "pending": ["confirmed", "cancelled"],
     "confirmed": ["checked_in", "cancelled", "no_show"],
     "checked_in": ["checked_out"],
-    "checked_out": [],       # terminal
-    "cancelled": [],         # terminal
-    "no_show": [],           # terminal
+    "checked_out": [],
+    "cancelled": [],
+    "no_show": [],
 }
 
-
-# ---------- Internal helpers ----------
 
 async def get_reservation(db: AsyncSession, res_id: uuid.UUID) -> Reservation:
     """Fetch a reservation with rooms + folio + entries eagerly loaded."""
@@ -65,11 +63,9 @@ async def _cascade_room_status(
             room.status = "reserved"
         elif new_status == "checked_in":
             room.status = "occupied"
-            # leave housekeeping_status untouched — it was verified clean/inspected
-            # before check-in; "occupied" is not a housekeeping state.
         elif new_status == "checked_out":
             room.status = "available"
-            room.housekeeping_status = "dirty"     # triggers housekeeping flow
+            room.housekeeping_status = "dirty"
         elif new_status in ("cancelled", "no_show"):
             room.status = "available"
 
@@ -185,12 +181,9 @@ async def _post_cancellation_fee(
     )
 
 
-# ---------- Public operations ----------
-
 async def create_reservation(
     db: AsyncSession, payload: ReservationCreate, *, actor
 ) -> Reservation:
-    # --- Guest checks (blacklist blocks booking, missing guest is 404) ---
     guest = (
         await db.execute(select(Guest).where(Guest.id == payload.guest_id))
     ).scalar_one_or_none()
@@ -275,7 +268,6 @@ async def check_in(
             status_code=409,
         )
 
-    # Verify every room is ready for occupancy
     for rr in reservation.rooms:
         room = (
             await db.execute(select(Room).where(Room.id == rr.room_id))
@@ -290,6 +282,28 @@ async def check_in(
     reservation.checked_in_at = datetime.now(timezone.utc)
     await transition_status(db, reservation_id, "checked_in", actor=actor)
     await _post_room_charge(db, reservation, actor=actor)
+
+    # Post room revenue to the GL
+    nights = max((reservation.check_out_date - reservation.check_in_date).days, 1)
+    nightly_rate = reservation.total_amount / nights
+    if nightly_rate > 0:
+        try:
+            from app.services import accounting_service
+            await accounting_service.post_journal(
+                db,
+                entry_date=date.today(),
+                description=f"Room revenue — {reservation.id}",
+                lines=[
+                    {"account_code": "1100", "debit": nightly_rate, "credit": 0},
+                    {"account_code": "4000", "credit": nightly_rate, "debit": 0, "department": "rooms"},
+                ],
+                reference_type="reservation",
+                reference_id=reservation.id,
+                actor=actor,
+            )
+        except ImportError:
+            # Accounting module not set up yet — skip GL posting
+            pass
 
     await db.commit()
     return await get_reservation(db, reservation_id)
@@ -321,7 +335,6 @@ async def check_out(
         folio.status = "closed"
         folio.closed_at = datetime.now(timezone.utc)
 
-    # Update guest stay history
     guest = (
         await db.execute(select(Guest).where(Guest.id == reservation.guest_id))
     ).scalar_one_or_none()

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -200,7 +200,6 @@ async def _pour_for_line(
     from app.models.property import Outlet, Store
     from app.services import bar_service
 
-    # Does the menu item link to a bar stock item?
     menu_item = (
         await db.execute(
             select(MenuItem).where(MenuItem.id == line.menu_item_id)
@@ -220,7 +219,6 @@ async def _pour_for_line(
     if not stock_item or not stock_item.is_bar_item or not stock_item.pour_size_ml:
         return
 
-    # Resolve the store for the outlet (same logic as recipe deduction)
     outlet = (
         await db.execute(select(Outlet).where(Outlet.id == order.outlet_id))
     ).scalar_one_or_none()
@@ -239,7 +237,6 @@ async def _pour_for_line(
     ml_per_shot = Decimal(stock_item.pour_size_ml)
     total_ml = ml_per_shot * line.quantity
 
-    # Find the oldest open bottle for this item in this store
     bottle = (
         await db.execute(
             select(BarBottle)
@@ -253,7 +250,6 @@ async def _pour_for_line(
         )
     ).scalar_one_or_none()
 
-    # No open bottle — open one automatically
     if not bottle:
         bottle = await bar_service.open_bottle(
             db, stock_item.id, store.id, actor=actor
@@ -306,7 +302,6 @@ async def add_payment(
             "Confirm the order before taking payment", status_code=409
         )
 
-    # Payment must be attributed to the cashier's open shift
     shift = await _require_open_shift(db, order.outlet_id, actor)
     if order.shift_id and order.shift_id != shift.id:
         raise DomainError(

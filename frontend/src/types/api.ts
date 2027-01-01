@@ -433,3 +433,142 @@ export type BarSummary = {
   total_open_ml: string;
   total_poured_ml: string;
 };
+
+export type TrialBalanceRow = {
+  code: string;
+  name: string;
+  type: string;
+  department: string | null;
+  debit: string;
+  credit: string;
+  balance: string;
+};
+
+export type IncomeStatementLine = {
+  code: string;
+  name: string;
+  department: string | null;
+  amount: string;
+};
+
+export type IncomeStatementReport = {
+  date_from: string;
+  date_to: string;
+  revenue_lines: IncomeStatementLine[];
+  expense_lines: IncomeStatementLine[];
+  total_revenue: string;
+  total_expense: string;
+  net_income: string;
+};
+
+
+export type BalanceSheetLine = {
+  code: string;
+  name: string;
+  amount: string;
+};
+
+export type BalanceSheetReport = {
+  as_of: string;
+  assets: BalanceSheetLine[];
+  liabilities: BalanceSheetLine[];
+  equity: BalanceSheetLine[];
+  total_assets: string;
+  total_liabilities: string;
+  total_equity: string;
+  retained_earnings: string;
+  balanced: boolean;
+};
+
+export type DepartmentalPLRow = {
+  department: string;
+  revenue: string;
+  expense: string;
+  profit: string;
+  margin_pct: number;
+};
+
+export type DepartmentalPLReport = {
+  date_from: string;
+  date_to: string;
+  departments: DepartmentalPLRow[];
+};
+
+export type FinancialRatiosReport = {
+  date_from: string;
+  date_to: string;
+  total_revenue: string;
+  total_expense: string;
+  net_income: string;
+  gop_margin_pct: number;
+  payroll: string;
+  payroll_pct: number;
+  cogs: string;
+  cogs_pct: number;
+  revpar: string;
+};
+
+
+export type IncomeStatement = { revenue: string; expense: string; net_income: string };
+
+export type OccupancyReport = {
+  property_id: string;
+  date_from: string;
+  date_to: string;
+  room_nights_available: number;
+  room_nights_sold: number;
+  occupancy_pct: number;
+  rooms_sold_today: number;
+  rooms_available_today: number;
+};
+
+export type AdrReport = {
+  property_id: string;
+  date_from: string;
+  date_to: string;
+  room_revenue: string;
+  room_nights_sold: number;
+  adr: string;
+};
+
+export type RevParReport = {
+  property_id: string;
+  date_from: string;
+  date_to: string;
+  room_revenue: string;
+  room_nights_available: number;
+  revpar: string;
+};
+
+export type OutletSalesReport = {
+  outlet_id: string;
+  outlet_name: string;
+  date_from: string;
+  date_to: string;
+  order_count: number;
+  total_sales: string;
+  average_spend: string;
+};
+
+export type DailyRevenueReport = {
+  property_id: string;
+  date: string;
+  room_revenue: string;
+  pos_revenue: string;
+  total_revenue: string;
+};
+
+export type InventoryValuationRow = {
+  stock_item_id: string;
+  stock_item_name: string;
+  unit: string;
+  quantity: string;
+  unit_cost: string;
+  total_value: string;
+};
+
+export type InventoryValuationReport = {
+  store_id: string;
+  rows: InventoryValuationRow[];
+  total_value: string;
+};
