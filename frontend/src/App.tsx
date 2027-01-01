@@ -17,6 +17,9 @@ import { BarPage } from "./features/bar/BarPage";
 import { BarItemsPage } from "./features/bar/BarItemsPage";
 import { AccountingPage } from "./features/accounting/AccountingPage";
 import { ReportsPage } from "./features/reports/ReportsPage";
+import { UsersPage } from "./features/users/UsersPage";
+import { DashboardPage } from "./features/dashboard/DashboardPage";
+
 
 const PROPERTY_ID = "00000000-0000-0000-0000-000000000001";
 const OUTLET_ID = "c027931b-3899-4b4f-ad4e-408fe6399720";
@@ -82,6 +85,9 @@ export default function App() {
           path="/bar"
           element={<BarPage storeId={STORE_ID} propertyId={PROPERTY_ID} />}
             />
+
+          <Route path="/" element={<DashboardPage propertyId={PROPERTY_ID} />} />
+          <Route path="/users" element={<UsersPage />} />
         <Route path="/shifts" element={<ShiftsPage outletId={OUTLET_ID} />} />
 
       </Route>

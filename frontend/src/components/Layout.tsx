@@ -7,12 +7,13 @@ import {
   CalendarDays,
   ClipboardList,
   Clock,
+  LayoutDashboard,
   Martini,
   Package,
   ShoppingCart,
   Sparkles,
-  Store,
   Truck,
+  UserCog,
   Users,
   UtensilsCrossed,
   Warehouse,
@@ -96,6 +97,10 @@ export function Layout() {
           show: can(role, "procurement", "manage"),
         },
         { to: "/stores", label: "Stores", icon: Warehouse, show: can(role, "property", "manage") },
+        { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, show: true },
+
+// Users link — super_admin only
+{ to: "/users", label: "Users", icon: UserCog, show: can(role, "user", "manage") },
       ],
     },
     {
@@ -106,6 +111,7 @@ export function Layout() {
       ],
     },
   ];
+  
 
   // filter each group's items, drop empty groups
   const visibleGroups = groups

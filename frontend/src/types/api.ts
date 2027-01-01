@@ -572,3 +572,36 @@ export type InventoryValuationReport = {
   rows: InventoryValuationRow[];
   total_value: string;
 };
+
+export type DashboardSummary = {
+  role: string;
+  greeting: string;
+  arrivals_today: number;
+  departures_today: number;
+  in_house: number;
+  pending_reservations: number;
+  rooms_total: number;
+  rooms_available: number;
+  rooms_occupied: number;
+  rooms_dirty: number;
+  open_shifts: number;
+  pos_orders_today: number;
+  pos_revenue_today: string;
+  low_stock_items: number;
+  bar_open_bottles: number;
+  bar_expired_bottles: number;
+  revenue_mtd: string;
+  expense_mtd: string;
+  net_income_mtd: string;
+  occupancy_pct: number;
+  adr: string;
+  revpar: string;
+};
+
+export type CreateUser = {
+  email: string;
+  full_name: string;
+  password: string;
+  role: string;
+  is_active: boolean;
+};

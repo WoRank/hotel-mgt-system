@@ -50,6 +50,7 @@ POLICY: dict[str, set[Role]] = {
     "housekeeping:read": {Role.SUPER_ADMIN, Role.GENERAL_MANAGER, Role.HOUSEKEEPING, Role.FRONT_DESK, Role.RECEPTION_SUPERVISOR},
     "housekeeping:manage": {Role.SUPER_ADMIN, Role.GENERAL_MANAGER, Role.HOUSEKEEPING},
     "audit:read": {Role.SUPER_ADMIN, Role.GENERAL_MANAGER, Role.AUDITOR},
+    "user:manage": {Role.SUPER_ADMIN},
 }
 
 
