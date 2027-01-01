@@ -132,7 +132,7 @@ export function ReservationsPage() {
                       )}
                       {(r.status === "pending" || r.status === "confirmed") && (
                         <Button onClick={() => cancel.mutate(r.id)} disabled={busy}
-                          className="bg-red-600! hover:bg-red-500!">
+                          className="bg-red-600 hover:bg-red-500">
                           {cancel.isPending ? "…" : "Cancel"}
                         </Button>
                       )}
