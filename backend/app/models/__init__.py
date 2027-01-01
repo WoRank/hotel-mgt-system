@@ -5,6 +5,7 @@ from app.models.property import Outlet, Property, RatePlan, Room, RoomType, Stor
 from app.models.reservation import Reservation, ReservationRoom
 from app.models.housekeeping import HousekeepingRecord
 from app.models.user import User
+from app.models.bar import BarBottle
 
 from app.models.pos import (
     MenuCategory, MenuItem, PosOrder, PosOrderLine, PosPayment, CashierShift,
@@ -23,6 +24,6 @@ __all__ = [
     "Folio", "FolioEntry",
     "MenuCategory", "MenuItem", "PosOrder", "PosOrderLine", "PosPayment", "CashierShift",
     "StockItem", "Recipe", "RecipeLine", "StockMovement", "StockBalance",
-    "StockCount", "StockCountLine", "HousekeepingRecord",
+    "StockCount", "StockCountLine", "HousekeepingRecord", "BarBottle",
     "Supplier", "PurchaseOrder", "PurchaseOrderLine", "GoodsReceivedNote",
 ]

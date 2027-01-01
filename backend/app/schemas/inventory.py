@@ -6,15 +6,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 MovementType = Literal[
-    "receipt",
-    "issue",
-    "transfer_out",
-    "transfer_in",
-    "adjustment",
-    "sale_deduction",
-    "return_to_supplier",
-    "wastage",
-    "stocktake_variance",
+    "receipt", "issue", "transfer_out", "transfer_in",
+    "adjustment", "sale_deduction", "return_to_supplier",
+    "wastage", "stocktake_variance",
+    "bar_open", "bar_pour",
 ]
 
 
@@ -24,13 +19,21 @@ class StockItemCreate(BaseModel):
     unit: str = Field(min_length=1, max_length=20)
     reorder_level: Decimal = Decimal("0")
     is_active: bool = True
-
+    # Bar fields (optional — omit or set is_bar_item=False for non-bar items)
+    is_bar_item: bool = False
+    bottle_size_ml: int | None = None
+    pour_size_ml: int | None = None
+    shelf_life_days: int | None = None
 
 class StockItemUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=150)
     unit: str | None = Field(default=None, min_length=1, max_length=20)
     reorder_level: Decimal | None = None
     is_active: bool | None = None
+    is_bar_item: bool | None = None
+    bottle_size_ml: int | None = None
+    pour_size_ml: int | None = None
+    shelf_life_days: int | None = None
 
 
 class StockItemRead(BaseModel):
@@ -41,6 +44,10 @@ class StockItemRead(BaseModel):
     unit: str
     reorder_level: Decimal
     is_active: bool
+    is_bar_item: bool
+    bottle_size_ml: int | None
+    pour_size_ml: int | None
+    shelf_life_days: int | None
 
 
 class RecipeLineIn(BaseModel):

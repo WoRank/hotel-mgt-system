@@ -13,6 +13,8 @@ import { ProcurementPage } from "./features/procurement/ProcurementPage";
 import { StoresPage } from "./features/stores/StoresPage";
 import { HousekeepingPage } from "./features/housekeeping/HousekeepingPage";
 import { ShiftsPage } from "./features/pos/ShiftsPage";
+import { BarPage } from "./features/bar/BarPage";
+import { BarItemsPage } from "./features/bar/BarItemsPage";
 
 const PROPERTY_ID = "00000000-0000-0000-0000-000000000001";
 const OUTLET_ID = "c027931b-3899-4b4f-ad4e-408fe6399720";
@@ -58,7 +60,16 @@ export default function App() {
           path="/procurement"
           element={<ProcurementPage propertyId={PROPERTY_ID} storeId={STORE_ID} />}
         />
+        <Route
+            path="/bar/items"
+            element={<BarItemsPage propertyId={PROPERTY_ID} />}
+          />
+        <Route
+          path="/bar"
+          element={<BarPage storeId={STORE_ID} propertyId={PROPERTY_ID} />}
+/>
         <Route path="/shifts" element={<ShiftsPage outletId={OUTLET_ID} />} />
+
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
