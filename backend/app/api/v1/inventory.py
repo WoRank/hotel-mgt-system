@@ -70,6 +70,11 @@ async def create_stock_item(
     db: AsyncSession = Depends(get_db),
     _=Depends(require("inventory", "manage")),
 ):
+    if payload.is_bar_item:
+        if not payload.bottle_size_ml:
+            raise HTTPException(status_code=422, detail="bottle_size_ml required for bar items")
+        if not payload.pour_size_ml:
+            raise HTTPException(status_code=422, detail="pour_size_ml required for bar items")
     item = StockItem(**payload.model_dump())
     db.add(item)
     await db.commit()
@@ -87,12 +92,20 @@ async def update_stock_item(
     item = (await db.execute(select(StockItem).where(StockItem.id == item_id))).scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=404, detail="Stock item not found")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+
+    data = payload.model_dump(exclude_unset=True)
+    for field, value in data.items():
         setattr(item, field, value)
+
+    if item.is_bar_item:
+        if not item.bottle_size_ml:
+            raise HTTPException(status_code=422, detail="bottle_size_ml required for bar items")
+        if not item.pour_size_ml:
+            raise HTTPException(status_code=422, detail="pour_size_ml required for bar items")
+
     await db.commit()
     await db.refresh(item)
     return item
-
 
 @router.delete("/stock-items/{item_id}", status_code=204)
 async def deactivate_stock_item(

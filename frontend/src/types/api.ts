@@ -211,6 +211,10 @@ export type StockItem = {
   unit: string;
   reorder_level: string;
   is_active: boolean;
+  is_bar_item: boolean;
+  bottle_size_ml: number | null;
+  pour_size_ml: number | null;
+  shelf_life_days: number | null;
 };
 
 export type StockMovement = {
@@ -389,4 +393,43 @@ export type LowStockRow = {
 export type TransferResult = {
   out_movement_id: string;
   in_movement_id: string;
+};
+
+export type BarBottle = {
+  id: string;
+  stock_item_id: string;
+  store_id: string;
+  status: "open" | "finished" | "discarded";
+  initial_ml: string;
+  remaining_ml: string;
+  opened_at: string;
+  expires_at: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  discard_reason: string | null;
+};
+
+export type OpenBottleWithItem = {
+  id: string;
+  stock_item_id: string;
+  item_name: string;
+  item_unit: string;
+  store_id: string;
+  status: string;
+  initial_ml: string;
+  remaining_ml: string;
+  percent_left: number;
+  opened_at: string;
+  expires_at: string | null;
+  is_expired: boolean;
+  closed_at: string | null;
+  discard_reason: string | null;
+};
+
+export type BarSummary = {
+  open_bottles: number;
+  sealed_items: number;
+  expired_bottles: number;
+  total_open_ml: string;
+  total_poured_ml: string;
 };

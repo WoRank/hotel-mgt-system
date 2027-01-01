@@ -18,6 +18,10 @@ class StockItem(Base):
     unit: Mapped[str] = mapped_column(String(20), nullable=False)  # g, ml, piece, etc.
     reorder_level: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=Decimal("0"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_bar_item: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    bottle_size_ml: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pour_size_ml: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    shelf_life_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Recipe(Base):

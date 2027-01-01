@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.audit import write_audit
 from app.core.errors import DomainError
-from app.models.inventory import Recipe
+from app.models.inventory import Recipe, StockItem
 from app.models.pos import (
     CashierShift,
     MenuItem,
@@ -122,8 +122,13 @@ async def confirm_order(
     order.status = "confirmed"
     order.confirmed_at = datetime.now(timezone.utc)
 
+    # Recipe-based stock deduction (food items)
     for line in order.lines:
         await _deduct_recipe_for_line(db, line, order, actor=actor)
+
+    # Bar auto-pour (bottle-tracked items)
+    for line in order.lines:
+        await _pour_for_line(db, line, order, actor=actor)
 
     await write_audit(
         db,
@@ -185,6 +190,78 @@ async def _deduct_recipe_for_line(
             reason=f"Recipe deduction for order {order.id}",
             actor=actor,
         )
+
+
+async def _pour_for_line(
+    db: AsyncSession, line: PosOrderLine, order: PosOrder, *, actor
+) -> None:
+    """Auto-pour from an open bar bottle for menu items linked to a bar stock item."""
+    from app.models.bar import BarBottle
+    from app.models.property import Outlet, Store
+    from app.services import bar_service
+
+    # Does the menu item link to a bar stock item?
+    menu_item = (
+        await db.execute(
+            select(MenuItem).where(MenuItem.id == line.menu_item_id)
+        )
+    ).scalar_one_or_none()
+    if not menu_item:
+        return
+    stock_item_id = getattr(menu_item, "stock_item_id", None)
+    if not stock_item_id:
+        return
+
+    stock_item = (
+        await db.execute(
+            select(StockItem).where(StockItem.id == stock_item_id)
+        )
+    ).scalar_one_or_none()
+    if not stock_item or not stock_item.is_bar_item or not stock_item.pour_size_ml:
+        return
+
+    # Resolve the store for the outlet (same logic as recipe deduction)
+    outlet = (
+        await db.execute(select(Outlet).where(Outlet.id == order.outlet_id))
+    ).scalar_one_or_none()
+    if not outlet:
+        return
+    store = (
+        await db.execute(
+            select(Store)
+            .where(Store.property_id == outlet.property_id)
+            .order_by(Store.name)
+        )
+    ).scalars().first()
+    if not store:
+        return
+
+    ml_per_shot = Decimal(stock_item.pour_size_ml)
+    total_ml = ml_per_shot * line.quantity
+
+    # Find the oldest open bottle for this item in this store
+    bottle = (
+        await db.execute(
+            select(BarBottle)
+            .where(
+                BarBottle.stock_item_id == stock_item.id,
+                BarBottle.store_id == store.id,
+                BarBottle.status == "open",
+            )
+            .order_by(BarBottle.opened_at)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    # No open bottle — open one automatically
+    if not bottle:
+        bottle = await bar_service.open_bottle(
+            db, stock_item.id, store.id, actor=actor
+        )
+
+    await bar_service.pour_shot(
+        db, bottle.id, total_ml, actor=actor, reference_id=line.id
+    )
 
 
 async def void_order(
