@@ -21,27 +21,33 @@ export function ShiftsPage({ outletId }: { outletId: string }) {
   const current = useQuery({
     queryKey: ["shift-current", outletId],
     queryFn: async () =>
-      (await api.get<CashierShift | null>("/api/v1/shifts/current", {
-        params: { outlet_id: outletId },
-      })).data,
+      (
+        await api.get<CashierShift | null>("/api/v1/shifts/current", {
+          params: { outlet_id: outletId },
+        })
+      ).data,
     retry: false,
   });
 
   const history = useQuery({
     queryKey: ["shifts", outletId],
     queryFn: async () =>
-      (await api.get<CashierShift[]>("/api/v1/shifts", {
-        params: { outlet_id: outletId },
-      })).data,
+      (
+        await api.get<CashierShift[]>("/api/v1/shifts", {
+          params: { outlet_id: outletId },
+        })
+      ).data,
   });
 
   const [openFloat, setOpenFloat] = useState("0");
   const openShift = useMutation({
     mutationFn: async () =>
-      (await api.post<CashierShift>("/api/v1/shifts/open", {
-        outlet_id: outletId,
-        opening_float: openFloat,
-      })).data,
+      (
+        await api.post<CashierShift>("/api/v1/shifts/open", {
+          outlet_id: outletId,
+          opening_float: openFloat,
+        })
+      ).data,
     onSuccess: () => {
       setErr("");
       setOpenFloat("0");
@@ -142,8 +148,8 @@ export function ShiftsPage({ outletId }: { outletId: string }) {
                         Number(s.over_short) < 0
                           ? "danger"
                           : Number(s.over_short) > 0
-                            ? "warning"
-                            : "success"
+                          ? "warning"
+                          : "success"
                       }
                     >
                       {s.over_short}
@@ -185,10 +191,12 @@ function CurrentShiftPanel({
 
   const closeShift = useMutation({
     mutationFn: async () =>
-      (await api.post<CashierShift>(`/api/v1/shifts/${shift.id}/close`, {
-        closing_count: count,
-        notes: notes || null,
-      })).data,
+      (
+        await api.post<CashierShift>(`/api/v1/shifts/${shift.id}/close`, {
+          closing_count: count,
+          notes: notes || null,
+        })
+      ).data,
     onSuccess: () => {
       setErr("");
       onClosed();
